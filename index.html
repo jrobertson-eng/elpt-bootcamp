@@ -430,7 +430,8 @@ function renderSpeak(body, it, ans, ready) {
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch (e) { status.textContent = "⚠️ The microphone is blocked. Ask your teacher."; console.error(e); return; }
-    const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+    // MP4/AAC first when the browser can record it: it plays everywhere, including Safari on iPad/Mac.
+    const type = ["audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
     // 32 kbps is plenty for a voice and keeps uploads small on busy school Wi-Fi
     const opts = { audioBitsPerSecond: 32000 }; if (type) opts.mimeType = type;
     chunks = []; rec = new MediaRecorder(stream, opts);
@@ -614,11 +615,15 @@ function renderTeacherTable(wrap) {
   const box = h("div", { class: "t-body" }); wrap.append(box);
   const classes = [...new Set(T.rows.map(r => r.cls))].sort(), quizzes = [...new Set(T.rows.map(r => r.quizId))],
     students = [...new Set(T.rows.filter(r => !T.f.cls || r.cls === T.f.cls).map(r => r.student))].sort();
-  const need = T.rows.filter(r => r.kind === "speak" && r.teacherScore === "").length;
-  const mk = (key, opts, label) => h("select", { onchange: e => { T.f[key] = e.target.value; renderTeacherTable(wrap); } },
+  const inView = r => (!T.f.cls || r.cls === T.f.cls) && (!T.f.quiz || r.quizId === T.f.quiz);
+  const needCount = () => T.rows.filter(r => inView(r) && r.kind === "speak" && r.teacherScore === "").length;
+  const need = needCount();
+  // a new class has different students, so the student filter starts over
+  const mk = (key, opts, label) => h("select", { onchange: e => { T.f[key] = e.target.value; if (key === "cls") T.f.student = ""; renderTeacherTable(wrap); } },
     h("option", { value: "" }, label), opts.map(o => h("option", { value: o, selected: T.f[key] === o || null }, o)));
   box.append(h("div", { class: "t-filters" }, classes.length > 1 ? mk("cls", classes, "All classes") : null, mk("quiz", quizzes, "All quizzes"), mk("student", students, "All students"),
     h("label", {}, h("input", { type: "checkbox", checked: T.f.todo || null, onchange: e => { T.f.todo = e.target.checked; renderTeacherTable(wrap); } }), "Needs scoring (", h("span", { class: "needcount" }, need), ")"),
+    h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: screenTeacher }, "🔄 Refresh"),
     h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: exportCsv }, "⬇ Download CSV"),
     MODE === "local" ? h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: async () => { if (confirm("Delete all demo responses in this browser?")) { await api({ action: "clear" }); screenTeacher(); } } }, "🗑 Clear demo data") : null));
   const rows = T.rows.filter(r => (!T.f.cls || r.cls === T.f.cls) && (!T.f.quiz || r.quizId === T.f.quiz) && (!T.f.student || r.student === T.f.student) && (!T.f.todo || (r.kind === "speak" && r.teacherScore === "")))
@@ -649,7 +654,7 @@ function renderTeacherTable(wrap) {
           const prev = r.teacherScore; const show = v => { r.teacherScore = v;
             btns.querySelectorAll(".sb").forEach((x, i) => x.classList.toggle("on", String(i) === String(v)));
             info.innerHTML = v === "" ? "" : `<b>${v}:</b> ${rub[v] || ""}`;
-            const lab = wrap.querySelector(".needcount"); if (lab) lab.textContent = T.rows.filter(x => x.kind === "speak" && x.teacherScore === "").length; };
+            const lab = wrap.querySelector(".needcount"); if (lab) lab.textContent = needCount(); };
           show(s);   // update just this row so a playing recording isn't interrupted
           try { await api({ action: "score", pin: T.pin, id: r.id, score: s }); } catch (e) { show(prev); toast("Score not saved"); } } }, s));
       score.append(btns, info);
