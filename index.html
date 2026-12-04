@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ELPT Boot Camp – Grade 1 Practice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1d2433; --muted:#5b6475; --bg:#f4f7fb; --card:#fff; --line:#dfe5ee;
+  --blue:#2f6fde; --blue-soft:#e6efff; --green:#1f9d55; --green-soft:#e3f6ea;
+  --orange:#e8772e; --orange-soft:#fdeedd; --purple:#7a4fd6; --purple-soft:#efe8fd;
+  --red:#d93a3a; --radius:22px; --shadow:0 4px 0 rgba(29,36,51,.08), 0 8px 24px rgba(29,36,51,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:Andika, "Segoe UI", system-ui, sans-serif;color:var(--ink);background:var(--bg);
+  -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.hidden{display:none!important}
+#app{max-width:1180px;margin:0 auto;padding:14px 18px 104px;min-height:100%}
+
+/* top bar */
+.bar{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.bar h1{font-size:26px;margin:0;flex:1}
+.pill{background:var(--card);border-radius:999px;padding:8px 16px;box-shadow:var(--shadow);font-weight:700}
+.iconbtn{width:56px;height:56px;border-radius:50%;background:var(--card);box-shadow:var(--shadow);font-size:26px;display:grid;place-items:center}
+.iconbtn:active{transform:translateY(2px)}
+
+/* screens */
+.title{font-size:40px;font-weight:700;text-align:center;margin:10px 0 4px}
+.sub{font-size:22px;text-align:center;color:var(--muted);margin:0 0 24px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.tile{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 14px;
+  font-size:28px;font-weight:700;text-align:center;border:4px solid transparent;transition:transform .08s}
+.tile:active{transform:scale(.97)}
+.tile .em{font-size:44px;display:block;margin-bottom:6px}
+.quizcard{display:flex;align-items:center;gap:18px;text-align:left;padding:22px 26px}
+.quizcard .em{font-size:56px;margin:0}
+.quizcard small{display:block;font-size:18px;color:var(--muted);font-weight:400}
+.quizcard.done{border-color:var(--green)}
+.c-speak{background:var(--orange-soft)} .c-read{background:var(--blue-soft)} .c-write{background:var(--purple-soft)}
+select,input[type=text],input[type=password]{font:inherit;font-size:22px;padding:12px 16px;border-radius:14px;border:2px solid var(--line);background:#fff}
+
+/* item */
+.progress{display:flex;gap:8px;justify-content:center;margin:0 0 10px}
+.dot{width:18px;height:18px;border-radius:50%;background:var(--line)}
+.dot.on{background:var(--blue)} .dot.done{background:var(--green)}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+.row{display:flex;gap:20px;flex-wrap:wrap}
+.row>*{flex:1 1 320px}
+.pic{width:100%;max-height:46vh;object-fit:contain;border-radius:16px;background:#fff}
+.prompt{font-size:30px;font-weight:700;margin:0 0 16px;display:flex;gap:12px;align-items:flex-start}
+.say{flex:none;width:52px;height:52px;border-radius:50%;background:var(--blue);color:#fff;font-size:24px;display:grid;place-items:center;box-shadow:0 3px 0 #1d4fa8}
+.say:active{transform:translateY(2px);box-shadow:none}
+.say.playing{animation:pulse 1s infinite}
+.passage{font-size:24px;line-height:1.55;background:#fffdf5;border:2px solid #f2e6c4;border-radius:16px;padding:16px 20px;max-height:46vh;overflow:auto}
+.passage h3{margin:0 0 8px;font-size:24px;display:flex;align-items:center;gap:10px}
+
+.choices{display:grid;gap:14px}
+.choice{background:#fff;border:4px solid var(--line);border-radius:18px;padding:18px 20px;font-size:26px;text-align:left;display:flex;gap:14px;align-items:center}
+.choice .letter{flex:none;width:44px;height:44px;border-radius:50%;background:var(--blue-soft);display:grid;place-items:center;font-weight:700}
+.choice.sel{border-color:var(--blue);background:var(--blue-soft)}
+.choice.sel .letter{background:var(--blue);color:#fff}
+
+/* drag & drop */
+.template{font-size:34px;line-height:2.4;text-align:center;margin:10px 0 20px}
+.slot{display:inline-flex;align-items:center;justify-content:center;min-width:150px;min-height:64px;vertical-align:middle;
+  margin:0 6px;border:4px dashed #9fb0cc;border-radius:16px;background:#f8faff;padding:4px 10px}
+.slot.over{border-color:var(--blue);background:var(--blue-soft)}
+.slot.filled{border-style:solid;border-color:var(--purple);background:#fff}
+.orderlist{display:grid;gap:14px;margin:6px 0 20px}
+.orderrow{display:flex;align-items:center;gap:14px}
+.orderrow .num{flex:none;width:52px;height:52px;border-radius:50%;background:var(--purple);color:#fff;font-size:26px;font-weight:700;display:grid;place-items:center}
+.orderrow .slot{flex:1;margin:0;min-height:72px;justify-content:flex-start}
+.bank{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;min-height:84px;padding:14px;border-radius:18px;background:#eef2f8}
+.chip{background:#fff;border:3px solid var(--purple);border-radius:16px;padding:12px 20px;font-size:28px;font-weight:700;
+  box-shadow:0 3px 0 rgba(122,79,214,.35);touch-action:none;cursor:grab}
+.chip.sel{background:var(--purple);color:#fff}
+.chip.ghost{position:fixed;pointer-events:none;z-index:50;opacity:.92;transform:scale(1.06)}
+.slot .chip{box-shadow:none;border-width:0;padding:4px 8px}
+.ordering .chip{font-size:21px;padding:10px 14px}
+.ordering .bank{margin-bottom:12px;min-height:60px;padding:10px;gap:10px}
+.ordering .prompt{font-size:26px;margin-bottom:10px}
+.ordering .orderlist{gap:10px;margin:0 0 6px}
+.ordering .orderrow .slot{min-height:54px}
+.ordering .slot .chip{padding:2px 6px}
+.ordering .orderrow .num{width:44px;height:44px;font-size:22px}
+.hint{color:var(--muted);font-size:20px;text-align:center;margin:8px 0 0}
+
+/* recorder */
+.rec{display:flex;flex-direction:column;align-items:center;gap:14px;justify-content:center}
+.mic{width:150px;height:150px;border-radius:50%;background:var(--red);color:#fff;font-size:64px;display:grid;place-items:center;box-shadow:0 6px 0 #9e2323}
+.mic:active{transform:translateY(3px);box-shadow:0 3px 0 #9e2323}
+.mic.recording{animation:pulse 1s infinite;background:#b51f1f}
+.mic:disabled{background:#c9ced8;box-shadow:none}
+.timer{font-size:28px;font-weight:700}
+.recactions{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.btn{border-radius:18px;padding:14px 24px;font-size:24px;font-weight:700;background:var(--card);box-shadow:var(--shadow);border:3px solid var(--line)}
+.btn.primary{background:var(--green);color:#fff;border-color:var(--green);box-shadow:0 4px 0 #147040}
+.btn.blue{background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 4px 0 #1d4fa8}
+.btn:disabled{opacity:.4}
+.tries{font-size:20px;color:var(--muted)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(217,58,58,.5)}50%{box-shadow:0 0 0 18px rgba(217,58,58,0)}}
+
+/* footer nav */
+.nav{position:fixed;left:0;right:0;bottom:0;background:rgba(244,247,251,.95);border-top:2px solid var(--line);padding:10px 20px;display:flex;justify-content:center;gap:16px}
+.nav .btn{min-width:200px;font-size:26px;padding:10px 24px}
+.ordering{flex:1.3 1 420px!important}
+
+/* done */
+.stars{font-size:72px;text-align:center;letter-spacing:6px}
+.big{font-size:30px;text-align:center}
+
+/* teacher */
+.t-wrap{user-select:text;-webkit-user-select:text}
+.t-wrap .title{font-size:30px;text-align:left}
+.t-filters{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0 16px;align-items:center}
+.t-filters select,.t-filters input{font-size:18px;padding:8px 12px}
+.t-filters label{font-size:18px;display:flex;gap:6px;align-items:center}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);font-size:17px}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#eef2f8;font-size:15px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}
+td audio{width:230px;height:36px}
+td.resp{width:270px}
+.scorebtns{display:flex;gap:6px;flex-wrap:wrap}
+.sb{width:40px;height:40px;border-radius:10px;border:2px solid var(--line);background:#fff;font-weight:700;font-size:18px}
+.sb.on{background:var(--green);border-color:var(--green);color:#fff}
+.ok{color:var(--green);font-weight:700} .no{color:var(--red);font-weight:700}
+.rubric{font-size:14px;color:var(--muted);margin-top:6px;display:none;max-width:380px;line-height:1.35}
+.rubric div{margin-bottom:3px}
+.rubric.show{display:block}
+.rubric b{color:var(--ink)}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:999px;background:#eef2f8;margin-left:6px}
+.toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:12px;font-size:18px;z-index:99}
+.modebadge{font-size:14px;color:var(--muted);text-align:center;margin-top:30px}
+.linkish{text-decoration:underline;color:var(--muted);font-size:16px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="nav" class="nav hidden"></div>
+
+<script>
+/* =====================================================================
+   CONFIG — edit these
+   API_URL: the Apps Script web-app URL (ends in /exec). Leave "" for
+            local demo mode (saves in this browser only).
+   ===================================================================== */
+const CONFIG = {
+  API_URL: "",
+  MAX_TRIES: 2,                 // speaking: how many recordings a student may make per question
+  MAX_SECONDS: 60,              // speaking: auto-stop after this many seconds
+  DEMO_ROSTER: { "Demo Class": ["Ana","Ben","Carlos","Dani","Eli","Fatima","Gabe","Hana"] }
+};
+
+/* =====================================================================
+   QUIZ CONTENT (Grade 1, from Summit K12 Language Practice, Quiz #2)
+   Later this block is generated from Item Bank/item_bank.json.
+   ===================================================================== */
+const CDN = "https://dv8g3cy7q289j.cloudfront.net/";
+const S = p => CDN + "elpa/s/" + p, R = p => CDN + "elpa/r/" + p, W = p => CDN + "elpa/w/" + p;
+
+const RUBRICS = {
+  "Picture Description": [
+    "Does not address the task: only another language, refusal, off task, or unintelligible.",
+    "A few isolated English words, or words/phrases about the picture where grammar and vocabulary limits get in the way of meaning.",
+    "Partly describes the main feature(s); vocabulary or grammar sometimes limited or inaccurate, occasionally interfering with meaning.",
+    "Effectively describes the main feature(s) with relevant vocabulary and effective grammar; minor errors don't interfere with meaning."
+  ]
+};
+
+const PASSAGES = {
+  amara: { title: "Amara and the Class Hamster", audio: R("c2l_elpa_r_1_t9a_qz2_q1.mp3"), img: R("c2l_elpa_r_1_t9a_qz2_q1-3.jpg"),
+    text: "Today it is Amara’s turn to feed Coco. Coco is the class hamster. But the lid is not on Coco’s cage. Amara does not see Coco. “Mr. Lee, Coco is not in her cage,” Amara says. Mr. Lee says, “Class, we need to find Coco. Look on the floor!” The students look on the floor. No one sees Coco. Amara looks at the rug. She sees a ball of brown fur. It is Coco. She is asleep on the rug. Amara picks her up. “Here’s Coco,” Amara says, smiling." },
+  tora: { title: "Tora", audio: R("c2l_elpa_r_1_t9a_qz2_q4.mp3"), img: R("c2l_elpa_r_1_t9a_qz2_q4-5.jpg"),
+    text: "Tora is having a bad day. Kimi says Tora cannot play with the other kids. Tora is sad. She sits alone. Then Ben taps her arm. “You’re it!” he says. “What?” asks Tora. “We’re playing tag. Come play!” says Ben. “But Kimi said I can’t play with you,” says Tora. “That’s silly. You can play with us,” says Ben. Tora smiles. Then she runs and plays with her friends." }
+};
+
+const QUIZZES = [
+  { id: "S-PictureDescription-Q2", domain: "Speaking", type: "Picture Description", quiz: 2, emoji: "🎤", cls: "c-speak",
+    items: [1,2,3,4,5].map(n => ({ id: `S-PictureDescription-Q2-0${n}`, kind: "speak", max: 3,
+      prompt: "Look at the picture. Answer the question.",
+      img: S(`c2l_elpa_s_1_t4_qz2_q${n}.jpg`),
+      audio: ["a","b","c"].map(x => S(`c2l_elpa_s_1_t4_qz2_q${n}${x}.mp3`)) })) },
+
+  { id: "R-LiteraryText-Q2", domain: "Reading", type: "Literary Text", quiz: 2, emoji: "📖", cls: "c-read",
+    items: [
+      { id: "R-LiteraryText-Q2-01", kind: "mc", passage: "amara", prompt: "Who is Coco?",
+        choices: ["Amara’s teacher", "the class hamster", "Amara’s friend"], answer: 1 },
+      { id: "R-LiteraryText-Q2-02", kind: "order", passage: "amara", prompt: "Put the story events in the correct order.",
+        tiles: ["Amara’s class looks for Coco.", "Amara finds Coco.", "Amara looks in Coco’s cage."],
+        answer: ["Amara looks in Coco’s cage.", "Amara’s class looks for Coco.", "Amara finds Coco."] },
+      { id: "R-LiteraryText-Q2-03", kind: "mc", passage: "amara", prompt: "Where does Amara find Coco?",
+        choices: ["under a table", "in the cage", "on the rug"], answer: 2 },
+      { id: "R-LiteraryText-Q2-04", kind: "mc", passage: "tora", prompt: "Why is Tora sad?",
+        choices: ["Kimi says Tora can’t play.", "Kimi says Tora has to play with her.", "Kimi says Tora has to go home."], answer: 0 },
+      { id: "R-LiteraryText-Q2-05", kind: "mc", passage: "tora", prompt: "What does Ben ask Tora to do?",
+        choices: ["read together", "play tag", "eat a snack"], answer: 1 }
+    ] },
+
+  { id: "W-SentenceBuilder-Q2", domain: "Writing", type: "Sentence Builder", quiz: 2, emoji: "✏️", cls: "c-write",
+    items: [
+      ["They __ __.", ["together","sing"], ["sing","together"]],
+      ["The __ __ soccer.", ["play","boys"], ["boys","play"]],
+      ["The __ __ TV.", ["watches","girl"], ["girl","watches"]],
+      ["The children __ __ cookies.", ["make","sugar"], ["make","sugar"]],
+      ["A __ __ in the __.", ["flies","sky","plane"], ["plane","flies","sky"]]
+    ].map(([t, tiles, answer], i) => ({ id: `W-SentenceBuilder-Q2-0${i+1}`, kind: "build", template: t, tiles, answer,
+      prompt: "Move the words to make the sentence.",
+      img: W(`c2l_elpa_w_1_t2_qz2_q${i+1}.jpg`),
+      audio: ["a","b"].map(x => W(`c2l_elpa_w_1_t2_qz2_q${i+1}${x}.mp3`)) })) }
+];
+
+/* =====================================================================
+   STORAGE / BACKEND
+   Three modes: Apps Script page (google.script.run), hosted page that
+   talks to Apps Script (API_URL), or local demo (localStorage).
+   ===================================================================== */
+const GAS = typeof google !== "undefined" && google.script && google.script.run;
+const MODE = GAS ? "apps-script" : (CONFIG.API_URL ? "api" : "local");
+
+function api(req) {
+  req = Object.assign({ code: localStorage.getItem(CODE_KEY) || "" }, req);
+  if (MODE === "apps-script") return new Promise((ok, bad) =>
+    google.script.run.withSuccessHandler(r => ok(JSON.parse(r))).withFailureHandler(bad).api(JSON.stringify(req)));
+  if (MODE === "api") return fetch(CONFIG.API_URL, { method: "POST", body: JSON.stringify(req) })
+    .then(r => r.json()).then(r => { if (r.error) throw new Error(r.error); return r; });
+  return Promise.resolve(localApi(req));
+}
+
+const LS = "elpt_bootcamp_v1", CODE_KEY = "elpt_class_code";
+function lsGet() { try { return JSON.parse(localStorage.getItem(LS)) || { rows: [], audio: {} }; } catch (e) { return { rows: [], audio: {} }; } }
+function lsSet(d) { try { localStorage.setItem(LS, JSON.stringify(d)); return true; } catch (e) { toast("This browser is out of space for recordings."); return false; } }
+function localApi(req) {
+  const d = lsGet();
+  if (req.action === "roster") return { roster: CONFIG.DEMO_ROSTER };
+  if (req.action === "submit") {
+    const row = Object.assign({}, req.row);
+    if (req.audio) { const key = "a_" + row.id; d.audio[key] = req.audio; row.recording = key; }
+    d.rows = d.rows.filter(r => r.id !== row.id); d.rows.push(row); lsSet(d); return { ok: true };
+  }
+  if (req.action === "list") return { rows: d.rows };
+  if (req.action === "score") { const r = d.rows.find(r => r.id === req.id); if (r) { r.teacherScore = req.score; r.scoredAt = new Date().toISOString(); } lsSet(d); return { ok: true }; }
+  if (req.action === "audio") return { dataUrl: d.audio[req.recording] || "" };
+  if (req.action === "clear") { localStorage.removeItem(LS); return { ok: true }; }
+  return { error: "unknown action" };
+}
+
+/* =====================================================================
+   AUDIO HELPERS
+   ===================================================================== */
+let player = new Audio(), playToken = 0, activeRec = null;
+function stopRecording() { if (activeRec && activeRec.state === "recording") activeRec.stop(); }
+function stopAudio() { playToken++; player.pause(); speechSynthesis && speechSynthesis.cancel(); document.querySelectorAll(".say.playing").forEach(b => b.classList.remove("playing")); }
+async function playSeq(urls, btn) {
+  stopAudio(); const tok = playToken; if (btn) btn.classList.add("playing");
+  for (const u of urls) {
+    if (tok !== playToken) return;
+    await new Promise(res => { player = new Audio(u); player.onended = res; player.onerror = res; player.play().catch(res); });
+  }
+  if (btn && tok === playToken) btn.classList.remove("playing");
+}
+function speak(text, btn) {
+  stopAudio(); if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(text); u.rate = 0.85; u.lang = "en-US";
+  if (btn) { btn.classList.add("playing"); u.onend = () => btn.classList.remove("playing"); }
+  speechSynthesis.speak(u);
+}
+const blobToDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+
+/* =====================================================================
+   STATE + RENDER HELPERS
+   ===================================================================== */
+const state = { cls: "", student: "", quiz: null, idx: 0, answers: {}, done: {} };
+const $app = document.getElementById("app"), $nav = document.getElementById("nav");
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") el.className = v; else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "html") el.innerHTML = v; else if (v !== false && v != null) el.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : document.createTextNode(k));
+  return el;
+};
+function toast(msg) { const t = h("div", { class: "toast" }, msg); document.body.append(t); setTimeout(() => t.remove(), 2600); }
+function setNav(...btns) { $nav.innerHTML = ""; btns.forEach(b => b && $nav.append(b)); $nav.classList.toggle("hidden", !btns.filter(Boolean).length); }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* =====================================================================
+   STUDENT SCREENS
+   ===================================================================== */
+let ROSTER = null;
+async function screenWho() {
+  stopAudio(); setNav();
+  $app.innerHTML = ""; $app.append(h("div", { class: "title" }, "👋 Hi! Who are you?"));
+  if (MODE !== "local" && !localStorage.getItem(CODE_KEY)) return screenCode();
+  if (!ROSTER) {
+    try { ROSTER = (await api({ action: "roster" })).roster || {}; }
+    catch (e) { if (/class code/i.test(e.message)) { localStorage.removeItem(CODE_KEY); return screenCode("That code didn't work. Try again."); }
+      $app.append(h("p", { class: "sub" }, "⚠️ Can't reach the server. Check the internet and reload.")); return; }
+  }
+  const classes = Object.keys(ROSTER);
+  if (!state.cls) state.cls = classes[0] || "";
+  if (classes.length > 1) {
+    const sel = h("select", { onchange: e => { state.cls = e.target.value; screenWho(); } }, classes.map(c => h("option", { value: c, selected: c === state.cls || null }, c)));
+    $app.append(h("p", { class: "sub" }, "Class: ", sel));
+  } else $app.append(h("p", { class: "sub" }, "Tap your name."));
+  const names = ROSTER[state.cls] || [];
+  const grid = h("div", { class: "grid" }, names.map(n => h("button", { class: "tile", onclick: () => { state.student = n; screenQuizzes(); } }, h("span", { class: "em" }, "🙂"), n)));
+  if (!names.length) {
+    const inp = h("input", { type: "text", placeholder: "Type your name" });
+    grid.append(h("div", { class: "tile" }, inp, h("button", { class: "btn primary", style: "margin-top:12px", onclick: () => { if (inp.value.trim()) { state.student = inp.value.trim(); screenQuizzes(); } } }, "Go")));
+  }
+  $app.append(grid);
+  $app.append(h("div", { class: "modebadge" },
+    MODE === "local" ? "Demo mode: answers are saved in this browser only. " : "",
+    h("a", { href: "#teacher", class: "linkish" }, "Teacher view")));
+}
+
+function screenCode(msg) {
+  setNav(); $app.innerHTML = "";
+  const inp = h("input", { type: "password", placeholder: "Class code", autocomplete: "off" });
+  const go = () => { if (!inp.value.trim()) return; localStorage.setItem(CODE_KEY, inp.value.trim()); ROSTER = null; screenWho(); };
+  inp.addEventListener("keydown", e => e.key === "Enter" && go());
+  $app.append(h("div", { class: "title" }, "🔒 Teacher: enter the class code"),
+    h("p", { class: "sub" }, msg || "You only need to do this once on each device."),
+    h("p", { class: "sub" }, inp, " ", h("button", { class: "btn primary", onclick: go }, "Save")));
+  setTimeout(() => inp.focus(), 50);
+}
+
+function screenQuizzes() {
+  stopRecording(); stopAudio(); setNav();
+  $app.innerHTML = "";
+  $app.append(h("div", { class: "bar" }, h("button", { class: "iconbtn", title: "Back", onclick: screenWho }, "⬅️"), h("h1", {}, ""), h("span", { class: "pill" }, "🙂 " + state.student)));
+  $app.append(h("div", { class: "title" }, "Pick a practice"));
+  $app.append(h("p", { class: "sub" }, "Quiz 2"));
+  $app.append(h("div", { class: "grid", style: "grid-template-columns:1fr" },
+    QUIZZES.map(q => h("button", { class: `tile quizcard ${q.cls} ${state.done[q.id] ? "done" : ""}`, onclick: () => startQuiz(q) },
+      h("span", { class: "em" }, q.emoji),
+      h("span", {}, `${q.domain}: ${q.type}`, h("small", {}, `${q.items.length} questions${state.done[q.id] ? " · ✅ done" : ""}`))))));
+}
+
+function startQuiz(q) { state.quiz = q; state.idx = 0; state.answers = {}; screenItem(); }
+
+function screenItem() {
+  stopRecording(); stopAudio();
+  const q = state.quiz, it = q.items[state.idx];
+  $app.innerHTML = "";
+  $app.append(h("div", { class: "bar" },
+    h("button", { class: "iconbtn", title: "Stop", onclick: () => { if (confirm("Stop this practice?")) screenQuizzes(); } }, "🏠"),
+    h("h1", {}, `${q.emoji} ${q.type}`), h("span", { class: "pill" }, `${state.idx + 1} / ${q.items.length}`)));
+  $app.append(h("div", { class: "progress" }, q.items.map((x, i) => h("span", { class: "dot " + (i === state.idx ? "on" : state.answers[x.id] ? "done" : "") }))));
+  const body = h("div", { class: "card" }); $app.append(body);
+  const ans = state.answers[it.id] || (state.answers[it.id] = { tries: 0 });
+  const next = h("button", { class: "btn primary", onclick: () => saveAndNext(it), disabled: true }, state.idx === q.items.length - 1 ? "Finish ✔" : "Next ➡");
+  const back = state.idx > 0 ? h("button", { class: "btn", onclick: () => { state.idx--; screenItem(); } }, "⬅ Back") : null;
+  setNav(back, next);
+  const ready = ok => { next.disabled = !ok; };
+  ({ speak: renderSpeak, mc: renderMC, order: renderBuild, build: renderBuild })[it.kind](body, it, ans, ready);
+}
+
+/* ---- speaking ---- */
+function renderSpeak(body, it, ans, ready) {
+  const sayBtn = h("button", { class: "say", title: "Listen again", onclick: () => playSeq(it.audio, sayBtn) }, "🔊");
+  const left = h("div", {}, h("img", { class: "pic", src: it.img, alt: "" }));
+  const status = h("div", { class: "timer" }, "");
+  const tries = h("div", { class: "tries" });
+  const mic = h("button", { class: "mic", title: "Record" }, "🎤");
+  const actions = h("div", { class: "recactions" });
+  const right = h("div", { class: "rec" }, h("div", { class: "prompt" }, sayBtn, h("span", {}, it.prompt)), mic, status, actions, tries);
+  body.append(h("div", { class: "row" }, left, right));
+
+  let rec = null, chunks = [], t0 = 0, tick = null;
+  const paint = () => {
+    actions.innerHTML = "";
+    tries.textContent = ans.tries ? `Recording ${ans.tries} of ${CONFIG.MAX_TRIES}` : "";
+    if (rec) { mic.textContent = "⏹"; mic.classList.add("recording"); status.textContent = "Talking… tap to stop"; ready(false); return; }
+    mic.textContent = "🎤"; mic.classList.remove("recording");
+    if (ans.blob) {
+      status.textContent = "";
+      actions.append(h("button", { class: "btn blue", onclick: e => { stopAudio(); player = new Audio(URL.createObjectURL(ans.blob)); player.play(); } }, "▶ Listen to me"));
+      if (ans.tries < CONFIG.MAX_TRIES) actions.append(h("button", { class: "btn", onclick: startRec }, "🔁 Try again"));
+      mic.disabled = true; mic.classList.add("hidden");
+    } else { status.textContent = "Tap the microphone and talk"; mic.disabled = false; mic.classList.remove("hidden"); }
+    ready(!!ans.blob);
+  };
+  async function startRec() {
+    stopAudio();
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { status.textContent = "⚠️ The microphone is blocked. Ask your teacher."; console.error(e); return; }
+    const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+    chunks = []; rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop()); clearInterval(tick);
+      ans.blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" }); ans.mime = ans.blob.type; ans.seconds = Math.round((Date.now() - t0) / 1000);
+      ans.tries++; rec = null; paint();
+    };
+    activeRec = rec; rec.start(); t0 = Date.now(); mic.classList.remove("hidden"); mic.disabled = false;
+    tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); status.textContent = `🔴 ${s}s — tap to stop`; if (s >= CONFIG.MAX_SECONDS) rec && rec.stop(); }, 250);
+    paint(); status.textContent = "🔴 0s — tap to stop";
+  }
+  mic.onclick = () => rec ? rec.stop() : startRec();
+  paint();
+  playSeq(it.audio, sayBtn);
+}
+
+/* ---- passage (reading) ---- */
+function passageCard(key, noPic) {
+  const p = PASSAGES[key];
+  const b = h("button", { class: "say", title: "Listen to the story", onclick: () => playSeq([p.audio], b) }, "🔊");
+  return h("div", {}, p.img && !noPic ? h("img", { class: "pic", src: p.img, alt: "", style: "max-height:28vh;margin-bottom:12px" }) : null,
+    h("div", { class: "passage" }, h("h3", {}, b, p.title), p.text));
+}
+
+/* ---- multiple choice ---- */
+function renderMC(body, it, ans, ready) {
+  const qBtn = h("button", { class: "say", title: "Read it to me", onclick: () => speak(it.prompt + " " + it.choices.map((c, i) => "ABC"[i] + ". " + c).join(". "), qBtn) }, "🔊");
+  const list = h("div", { class: "choices" });
+  const paint = () => { list.innerHTML = ""; it.choices.forEach((c, i) => list.append(h("button", { class: "choice" + (ans.choice === i ? " sel" : ""), onclick: () => { ans.choice = i; paint(); } }, h("span", { class: "letter" }, "ABC"[i]), c))); ready(ans.choice != null); };
+  body.append(h("div", { class: "row" }, it.passage ? passageCard(it.passage) : null, h("div", {}, h("div", { class: "prompt" }, qBtn, h("span", {}, it.prompt)), list)));
+  paint();
+}
+
+/* ---- drag & drop (sentence builder + put-in-order) ---- */
+function renderBuild(body, it, ans, ready) {
+  const nSlots = it.answer.length;
+  if (!ans.slots) ans.slots = Array(nSlots).fill(null);
+  let selected = null;
+  const sayBtn = h("button", { class: "say", title: "Listen again", onclick: () => it.audio ? playSeq(it.audio, sayBtn) : speak(it.prompt, sayBtn) }, "🔊");
+  const area = h("div", {}), bank = h("div", { class: "bank" });
+  const top = h("div", { class: "prompt" }, sayBtn, h("span", {}, it.prompt));
+  const hint = h("p", { class: "hint" }, it.kind === "order" ? "Drag each sentence to 1, 2, 3 — or tap a sentence, then tap a number box." : "Drag a word to a box — or tap a word, then tap a box.");
+  const work = it.kind === "order" ? h("div", { class: "ordering" }, top, bank, area, hint) : h("div", {}, top, area, bank, hint);
+  body.append(it.kind === "order"
+    ? h("div", { class: "row" }, passageCard(it.passage, true), work)
+    : h("div", {}, it.img ? h("img", { class: "pic", src: it.img, alt: "", style: "max-height:34vh;display:block;margin:0 auto 12px" }) : null, work));
+
+  const slotEls = [];
+  const place = (word, i) => {
+    const prev = ans.slots.indexOf(word); if (prev > -1) ans.slots[prev] = null;
+    ans.slots[i] = word; selected = null; paint();
+  };
+  const makeSlot = i => {
+    const s = h("span", { class: "slot" + (ans.slots[i] ? " filled" : ""), "data-slot": i, onclick: () => {
+      if (selected != null) place(selected, i); else if (ans.slots[i]) { ans.slots[i] = null; paint(); } } });
+    if (ans.slots[i]) s.append(chip(ans.slots[i], true));
+    slotEls[i] = s; return s;
+  };
+  function chip(word, inSlot) {
+    const c = h("span", { class: "chip" + (selected === word ? " sel" : "") }, word);
+    if (inSlot) return c;
+    c.addEventListener("pointerdown", e => dragStart(e, word, c));
+    return c;
+  }
+  function paint() {
+    area.innerHTML = ""; slotEls.length = 0;
+    if (it.kind === "order") {
+      area.append(h("div", { class: "orderlist" }, it.answer.map((_, i) => h("div", { class: "orderrow" }, h("span", { class: "num" }, i + 1), makeSlot(i)))));
+    } else {
+      let k = 0; const t = h("div", { class: "template" });
+      it.template.split(/(__)/).forEach(part => part === "__" ? t.append(makeSlot(k++)) : part && t.append(part));
+      area.append(t);
+    }
+    bank.innerHTML = "";
+    // used words keep an invisible placeholder so nothing jumps around mid-drag
+    it.tiles.forEach(w => { const c = chip(w); if (ans.slots.includes(w)) { c.style.visibility = "hidden"; c.style.pointerEvents = "none"; } bank.append(c); });
+    ready(ans.slots.every(Boolean));
+  }
+  function dragStart(e, word, el) {
+    e.preventDefault();
+    const sx = e.clientX, sy = e.clientY; let ghost = null, over = null;
+    const move = ev => {
+      if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) {
+        ghost = el.cloneNode(true); ghost.classList.add("ghost"); document.body.append(ghost); el.style.opacity = .3;
+      }
+      if (!ghost) return;
+      ghost.style.left = ev.clientX - ghost.offsetWidth / 2 + "px"; ghost.style.top = ev.clientY - ghost.offsetHeight / 2 + "px";
+      const t = document.elementFromPoint(ev.clientX, ev.clientY); const s = t && t.closest("[data-slot]");
+      if (over && over !== s) over.classList.remove("over"); over = s; if (s) s.classList.add("over");
+    };
+    const up = ev => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      if (ghost) { ghost.remove(); el.style.opacity = ""; if (over) { over.classList.remove("over"); place(word, +over.dataset.slot); } }
+      else { selected = selected === word ? null : word; paint(); }   // a tap, not a drag
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  }
+  paint();
+  if (it.audio) playSeq(it.audio, sayBtn);
+}
+
+/* ---- scoring + save ---- */
+function scoreItem(it, ans) {
+  if (it.kind === "mc") return { response: it.choices[ans.choice], correct: it.choices[it.answer], auto: ans.choice === it.answer ? 1 : 0, max: 1 };
+  if (it.kind === "build" || it.kind === "order") {
+    const ok = ans.slots.every((w, i) => w === it.answer[i]);
+    const resp = it.kind === "build" ? fillTemplate(it.template, ans.slots) : ans.slots.map((w, i) => `${i + 1}. ${w}`).join("  ");
+    const correct = it.kind === "build" ? fillTemplate(it.template, it.answer) : it.answer.map((w, i) => `${i + 1}. ${w}`).join("  ");
+    return { response: resp, correct, auto: ok ? 1 : 0, max: 1 };
+  }
+  return { response: "(recording)", correct: "", auto: "", max: it.max };
+}
+const fillTemplate = (t, words) => { let k = 0; return t.replace(/__/g, () => words[k++] || "___"); };
+
+let saving = false;
+async function saveAndNext(it) {
+  if (saving) return; saving = true;
+  const q = state.quiz, ans = state.answers[it.id], s = scoreItem(it, ans);
+  const row = { id: ans.rowId || (ans.rowId = uid()), timestamp: new Date().toISOString(), cls: state.cls, student: state.student,
+    quizId: q.id, domain: q.domain, taskType: q.type, quiz: q.quiz, itemId: it.id, itemNum: state.idx + 1, kind: it.kind,
+    response: s.response, correctAnswer: s.correct, autoScore: s.auto, maxScore: s.max, teacherScore: "", tries: ans.tries || "",
+    seconds: ans.seconds || "", recording: "" };
+  try {
+    const btn = $nav.querySelector(".primary"); if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
+    const audio = it.kind === "speak" && ans.blob ? await blobToDataUrl(ans.blob) : null;
+    await api({ action: "submit", row, audio, mime: ans.mime || "" });
+    if (state.idx < q.items.length - 1) { state.idx++; screenItem(); } else screenDone();
+  } catch (e) { console.error(e); toast("Couldn't save — check the internet and tap again."); screenItemNavReset(it); }
+  finally { saving = false; }
+}
+function screenItemNavReset() { const btn = $nav.querySelector(".primary"); if (btn) { btn.disabled = false; btn.textContent = "Try again ➡"; } }
+
+function screenDone() {
+  stopAudio(); const q = state.quiz; state.done[q.id] = true;
+  const scored = q.items.filter(i => i.kind !== "speak"), right = scored.filter(i => scoreItem(i, state.answers[i.id]).auto === 1).length;
+  $app.innerHTML = "";
+  $app.append(h("div", { class: "title", style: "margin-top:40px" }, "🎉 Great job, " + state.student + "!"));
+  if (scored.length) {
+    $app.append(h("div", { class: "stars" }, "⭐".repeat(right) + "☆".repeat(scored.length - right)));
+    $app.append(h("p", { class: "big" }, `You got ${right} out of ${scored.length}.`));
+  } else $app.append(h("p", { class: "big" }, "🎧 Your teacher will listen to your answers."));
+  setNav(h("button", { class: "btn primary", onclick: screenQuizzes }, "More practice"), h("button", { class: "btn", onclick: () => { state.student = ""; screenWho(); } }, "I'm done 👋"));
+}
+
+/* =====================================================================
+   TEACHER VIEW  (#teacher)
+   ===================================================================== */
+const T = { pin: sessionStorage.getItem("elpt_pin") || "", rows: [], f: { quiz: "", student: "", todo: false } };
+async function screenTeacher() {
+  stopAudio(); setNav();
+  $app.innerHTML = ""; const wrap = h("div", { class: "t-wrap" }); $app.append(wrap);
+  if (MODE !== "local" && !T.pin) {
+    const inp = h("input", { type: "password", placeholder: "Teacher PIN" });
+    const go = () => { T.pin = inp.value.trim(); sessionStorage.setItem("elpt_pin", T.pin); screenTeacher(); };
+    inp.addEventListener("keydown", e => e.key === "Enter" && go());
+    wrap.append(h("div", { class: "title" }, "Teacher view"), h("p", {}, inp, " ", h("button", { class: "btn primary", onclick: go }, "Open")));
+    return;
+  }
+  wrap.append(h("div", { class: "bar" }, h("div", { class: "title", style: "flex:1;margin:0" }, "📋 Teacher view – responses"),
+    h("a", { href: "#", class: "linkish" }, "Student view")));
+  wrap.append(h("p", {}, "Loading…"));
+  try { T.rows = (await api({ action: "list", pin: T.pin })).rows || []; }
+  catch (e) { wrap.lastChild.textContent = "Couldn't load: " + e.message; T.pin = ""; sessionStorage.removeItem("elpt_pin"); return; }
+  wrap.lastChild.remove();
+  renderTeacherTable(wrap);
+}
+function renderTeacherTable(wrap) {
+  const old = wrap.querySelector(".t-body"); if (old) old.remove();
+  const box = h("div", { class: "t-body" }); wrap.append(box);
+  const quizzes = [...new Set(T.rows.map(r => r.quizId))], students = [...new Set(T.rows.map(r => r.student))].sort();
+  const need = T.rows.filter(r => r.kind === "speak" && r.teacherScore === "").length;
+  const mk = (key, opts, label) => h("select", { onchange: e => { T.f[key] = e.target.value; renderTeacherTable(wrap); } },
+    h("option", { value: "" }, label), opts.map(o => h("option", { value: o, selected: T.f[key] === o || null }, o)));
+  box.append(h("div", { class: "t-filters" }, mk("quiz", quizzes, "All quizzes"), mk("student", students, "All students"),
+    h("label", {}, h("input", { type: "checkbox", checked: T.f.todo || null, onchange: e => { T.f.todo = e.target.checked; renderTeacherTable(wrap); } }), "Needs scoring (", h("span", { class: "needcount" }, need), ")"),
+    h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: exportCsv }, "⬇ Download CSV"),
+    MODE === "local" ? h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: async () => { if (confirm("Delete all demo responses in this browser?")) { await api({ action: "clear" }); screenTeacher(); } } }, "🗑 Clear demo data") : null));
+  const rows = T.rows.filter(r => (!T.f.quiz || r.quizId === T.f.quiz) && (!T.f.student || r.student === T.f.student) && (!T.f.todo || (r.kind === "speak" && r.teacherScore === "")))
+    .sort((a, b) => (a.student + a.quizId + String(a.itemNum).padStart(2, "0")).localeCompare(b.student + b.quizId + String(b.itemNum).padStart(2, "0")));
+  if (!rows.length) { box.append(h("p", {}, "No responses yet.")); return; }
+  const tb = h("tbody");
+  rows.forEach(r => {
+    const resp = h("td", { class: "resp" });
+    if (r.kind === "speak") {
+      const b = h("button", { class: "btn", style: "font-size:16px;padding:6px 12px", onclick: async () => {
+        b.textContent = "Loading…"; try { const { dataUrl } = await api({ action: "audio", pin: T.pin, recording: r.recording });
+          b.replaceWith(h("audio", { controls: true, autoplay: true, src: dataUrl })); } catch (e) { b.textContent = "Error"; } } }, "▶ Play");
+      resp.append(r.recording ? b : "(no recording)");
+      if (r.tries) resp.append(h("span", { class: "tag" }, `${r.tries} tr${r.tries > 1 ? "ies" : "y"}`));
+    } else {
+      resp.append(String(r.response));
+      if (String(r.autoScore) === "0") resp.append(h("div", { class: "rubric show" }, "Answer: ", h("b", {}, r.correctAnswer)));
+    }
+    const score = h("td");
+    if (r.kind === "speak") {
+      const rub = RUBRICS[r.taskType] || [];
+      const btns = h("div", { class: "scorebtns" }), info = h("div", { class: "rubric show" });
+      // unscored: show the whole rubric; scored: show the level that was picked
+      info.innerHTML = r.teacherScore === "" ? rub.map((d, s) => `<div><b>${s}:</b> ${d}</div>`).reverse().join("")
+        : `<b>${r.teacherScore}:</b> ${rub[r.teacherScore] || ""}`;
+      for (let s = 0; s <= +r.maxScore; s++) btns.append(h("button", { class: "sb" + (String(r.teacherScore) === String(s) ? " on" : ""), title: rub[s] || "",
+        onclick: async () => {
+          const prev = r.teacherScore; const show = v => { r.teacherScore = v;
+            btns.querySelectorAll(".sb").forEach((x, i) => x.classList.toggle("on", String(i) === String(v)));
+            info.innerHTML = v === "" ? "" : `<b>${v}:</b> ${rub[v] || ""}`;
+            const lab = wrap.querySelector(".needcount"); if (lab) lab.textContent = T.rows.filter(x => x.kind === "speak" && x.teacherScore === "").length; };
+          show(s);   // update just this row so a playing recording isn't interrupted
+          try { await api({ action: "score", pin: T.pin, id: r.id, score: s }); } catch (e) { show(prev); toast("Score not saved"); } } }, s));
+      score.append(btns, info);
+    } else score.append(h("span", { class: r.autoScore ? "ok" : "no" }, r.autoScore ? "✔ 1" : "✘ 0"), ` / ${r.maxScore}`);
+    tb.append(h("tr", {}, h("td", {}, h("b", {}, r.student), h("div", { class: "rubric show" }, r.cls)),
+      h("td", {}, `${r.domain}: ${r.taskType}`, h("div", { class: "rubric show" }, `Quiz ${r.quiz} · #${r.itemNum}`)),
+      resp, score, h("td", {}, new Date(r.timestamp).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }))));
+  });
+  box.append(h("table", {}, h("thead", {}, h("tr", {}, ["Student", "Quiz / item", "Response", "Score", "When"].map(x => h("th", {}, x)))), tb));
+}
+function exportCsv() {
+  const cols = ["timestamp", "cls", "student", "domain", "taskType", "quiz", "itemNum", "itemId", "response", "correctAnswer", "autoScore", "teacherScore", "maxScore", "tries", "seconds"];
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [cols.join(","), ...T.rows.map(r => cols.map(c => esc(r[c])).join(","))].join("\n");
+  const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: `elpt_bootcamp_results_${new Date().toISOString().slice(0, 10)}.csv` });
+  document.body.append(a); a.click(); a.remove();
+}
+
+/* ===================================================================== */
+function route() { location.hash === "#teacher" ? screenTeacher() : (state.student ? screenQuizzes() : screenWho()); }
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>
