@@ -55,6 +55,11 @@ select,input[type=text],input[type=password]{font:inherit;font-size:22px;padding
 .say{flex:none;width:52px;height:52px;border-radius:50%;background:var(--blue);color:#fff;font-size:24px;display:grid;place-items:center;box-shadow:0 3px 0 #1d4fa8}
 .say:active{transform:translateY(2px);box-shadow:none}
 .say.playing{animation:pulse 1s infinite}
+.say.nudge{animation:bounce .7s infinite;background:var(--orange,#f08a24)}
+@keyframes bounce{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:98}
+.overlay .card{text-align:center;max-width:420px}
+.overlay .btn{margin:10px;min-width:150px}
 .passage{font-size:24px;line-height:1.55;background:#fffdf5;border:2px solid #f2e6c4;border-radius:16px;padding:16px 20px;max-height:46vh;overflow:auto}
 .passage h3{margin:0 0 8px;font-size:24px;display:flex;align-items:center;gap:10px}
 
@@ -225,9 +230,24 @@ function api(req) {
   req = Object.assign({ code: localStorage.getItem(CODE_KEY) || "" }, req);
   if (MODE === "apps-script") return new Promise((ok, bad) =>
     google.script.run.withSuccessHandler(r => ok(JSON.parse(r))).withFailureHandler(bad).api(JSON.stringify(req)));
-  if (MODE === "api") return fetch(CONFIG.API_URL, { method: "POST", body: JSON.stringify(req) })
-    .then(r => r.json()).then(r => { if (r.error) throw new Error(r.error); return r; });
+  if (MODE === "api") return apiFetch(JSON.stringify(req), req.action === "submit" ? 2 : 1);
   return Promise.resolve(localApi(req));
+}
+// One POST with a time limit (school Wi-Fi can hang). Submits get one automatic retry:
+// re-sending is safe because rows are matched by id.
+async function apiFetch(body, attempts) {
+  for (let a = 1; ; a++) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const r = await fetch(CONFIG.API_URL, { method: "POST", body, signal: ctl.signal }).then(r => r.json());
+      if (r.error) { const e = new Error(r.error); e.fromServer = true; throw e; }
+      return r;
+    } catch (e) {
+      if (e.fromServer && !/busy|timed out|too many simultaneous/i.test(e.message)) throw e;
+      if (a >= attempts) throw e;
+      await new Promise(ok => setTimeout(ok, 1000 + Math.random() * 2000));
+    } finally { clearTimeout(timer); }
+  }
 }
 
 const LS = "elpt_bootcamp_v1", CODE_KEY = "elpt_class_code";
@@ -251,17 +271,26 @@ function localApi(req) {
 /* =====================================================================
    AUDIO HELPERS
    ===================================================================== */
-let player = new Audio(), playToken = 0, activeRec = null;
-function stopRecording() { if (activeRec && activeRec.state === "recording") activeRec.stop(); }
+// One audio element is reused for every prompt: once a tap has "unlocked" it, iPad Safari
+// lets it keep playing new prompts without another tap.
+const player = new Audio();
+let playToken = 0, activeRec = null;
+// Leaving a question mid-recording throws that recording away (it doesn't count as a try).
+function stopRecording() { if (activeRec && activeRec.state === "recording") { activeRec.discard = true; activeRec.stop(); } activeRec = null; }
 function stopAudio() { playToken++; player.pause(); speechSynthesis && speechSynthesis.cancel(); document.querySelectorAll(".say.playing").forEach(b => b.classList.remove("playing")); }
 async function playSeq(urls, btn) {
-  stopAudio(); const tok = playToken; if (btn) btn.classList.add("playing");
+  stopAudio(); const tok = playToken; if (btn) { btn.classList.remove("nudge"); btn.classList.add("playing"); }
   for (const u of urls) {
     if (tok !== playToken) return;
-    await new Promise(res => { player = new Audio(u); player.onended = res; player.onerror = res; player.play().catch(res); });
+    const blocked = await new Promise(res => {
+      player.onended = () => res(false); player.onerror = () => res(false);
+      player.src = u; player.play().catch(e => res(e && e.name === "NotAllowedError"));
+    });
+    if (blocked) { if (btn) { btn.classList.remove("playing"); btn.classList.add("nudge"); } return; }   // browser wants a tap first: make 🔊 bounce
   }
   if (btn && tok === playToken) btn.classList.remove("playing");
 }
+function playBlob(blob) { stopAudio(); player.onended = player.onerror = null; player.src = URL.createObjectURL(blob); player.play().catch(() => {}); }
 function speak(text, btn) {
   stopAudio(); if (!("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text); u.rate = 0.85; u.lang = "en-US";
@@ -342,6 +371,16 @@ function screenQuizzes() {
       h("span", {}, `${q.domain}: ${q.type}`, h("small", {}, `${q.items.length} questions${state.done[q.id] ? " · ✅ done" : ""}`))))));
 }
 
+// Big picture buttons instead of a tiny "OK / Cancel" box that 1st graders can't read.
+function askStop() {
+  const close = () => o.remove();
+  const o = h("div", { class: "overlay", onclick: e => e.target === o && close() },
+    h("div", { class: "card" }, h("div", { class: "title" }, "Stop practicing?"),
+      h("button", { class: "btn primary", onclick: close }, "▶ Keep going"),
+      h("button", { class: "btn", onclick: () => { close(); screenQuizzes(); } }, "🏠 Stop")));
+  document.body.append(o);
+}
+
 function startQuiz(q) { state.quiz = q; state.idx = 0; state.answers = {}; screenItem(); }
 
 function screenItem() {
@@ -349,13 +388,13 @@ function screenItem() {
   const q = state.quiz, it = q.items[state.idx];
   $app.innerHTML = "";
   $app.append(h("div", { class: "bar" },
-    h("button", { class: "iconbtn", title: "Stop", onclick: () => { if (confirm("Stop this practice?")) screenQuizzes(); } }, "🏠"),
+    h("button", { class: "iconbtn", title: "Stop", onclick: () => !saving && askStop() }, "🏠"),
     h("h1", {}, `${q.emoji} ${q.type}`), h("span", { class: "pill" }, `${state.idx + 1} / ${q.items.length}`)));
   $app.append(h("div", { class: "progress" }, q.items.map((x, i) => h("span", { class: "dot " + (i === state.idx ? "on" : state.answers[x.id] ? "done" : "") }))));
   const body = h("div", { class: "card" }); $app.append(body);
   const ans = state.answers[it.id] || (state.answers[it.id] = { tries: 0 });
   const next = h("button", { class: "btn primary", onclick: () => saveAndNext(it), disabled: true }, state.idx === q.items.length - 1 ? "Finish ✔" : "Next ➡");
-  const back = state.idx > 0 ? h("button", { class: "btn", onclick: () => { state.idx--; screenItem(); } }, "⬅ Back") : null;
+  const back = state.idx > 0 ? h("button", { class: "btn", onclick: () => { if (saving) return; state.idx--; screenItem(); } }, "⬅ Back") : null;
   setNav(back, next);
   const ready = ok => { next.disabled = !ok; };
   ({ speak: renderSpeak, mc: renderMC, order: renderBuild, build: renderBuild })[it.kind](body, it, ans, ready);
@@ -380,7 +419,7 @@ function renderSpeak(body, it, ans, ready) {
     mic.textContent = "🎤"; mic.classList.remove("recording");
     if (ans.blob) {
       status.textContent = "";
-      actions.append(h("button", { class: "btn blue", onclick: e => { stopAudio(); player = new Audio(URL.createObjectURL(ans.blob)); player.play(); } }, "▶ Listen to me"));
+      actions.append(h("button", { class: "btn blue", onclick: () => playBlob(ans.blob) }, "▶ Listen to me"));
       if (ans.tries < CONFIG.MAX_TRIES) actions.append(h("button", { class: "btn", onclick: startRec }, "🔁 Try again"));
       mic.disabled = true; mic.classList.add("hidden");
     } else { status.textContent = "Tap the microphone and talk"; mic.disabled = false; mic.classList.remove("hidden"); }
@@ -392,10 +431,13 @@ function renderSpeak(body, it, ans, ready) {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
     catch (e) { status.textContent = "⚠️ The microphone is blocked. Ask your teacher."; console.error(e); return; }
     const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
-    chunks = []; rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    // 32 kbps is plenty for a voice and keeps uploads small on busy school Wi-Fi
+    const opts = { audioBitsPerSecond: 32000 }; if (type) opts.mimeType = type;
+    chunks = []; rec = new MediaRecorder(stream, opts);
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-    rec.onstop = () => {
+    rec.onstop = function () {
       stream.getTracks().forEach(t => t.stop()); clearInterval(tick);
+      if (this.discard) return;   // student left the question while recording
       ans.blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" }); ans.mime = ans.blob.type; ans.seconds = Math.round((Date.now() - t0) / 1000);
       ans.tries++; rec = null; paint();
     };
@@ -483,11 +525,12 @@ function renderBuild(body, it, ans, ready) {
       if (over && over !== s) over.classList.remove("over"); over = s; if (s) s.classList.add("over");
     };
     const up = ev => {
-      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
-      if (ghost) { ghost.remove(); el.style.opacity = ""; if (over) { over.classList.remove("over"); place(word, +over.dataset.slot); } }
-      else { selected = selected === word ? null : word; paint(); }   // a tap, not a drag
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); window.removeEventListener("blur", up);
+      const drop = ev.type === "pointerup";   // a cancelled drag (finger slid off, app switch) drops nothing
+      if (ghost) { ghost.remove(); el.style.opacity = ""; if (over) { over.classList.remove("over"); if (drop) place(word, +over.dataset.slot); } }
+      else if (drop) { selected = selected === word ? null : word; paint(); }   // a tap, not a drag
     };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up); window.addEventListener("blur", up);
   }
   paint();
   if (it.audio) playSeq(it.audio, sayBtn);
@@ -514,15 +557,21 @@ async function saveAndNext(it) {
     quizId: q.id, domain: q.domain, taskType: q.type, quiz: q.quiz, itemId: it.id, itemNum: state.idx + 1, kind: it.kind,
     response: s.response, correctAnswer: s.correct, autoScore: s.auto, maxScore: s.max, teacherScore: "", tries: ans.tries || "",
     seconds: ans.seconds || "", recording: "" };
+  // Already saved and not changed since (student went Back, then Next again)? Don't upload it twice.
+  const sig = s.response + "|" + (it.kind === "speak" ? ans.tries : "");
   try {
-    const btn = $nav.querySelector(".primary"); if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
-    const audio = it.kind === "speak" && ans.blob ? await blobToDataUrl(ans.blob) : null;
-    await api({ action: "submit", row, audio, mime: ans.mime || "" });
+    $nav.querySelectorAll("button").forEach(b => b.disabled = true);
+    const btn = $nav.querySelector(".primary"); if (btn) btn.textContent = "Saving…";
+    if (ans.savedSig !== sig) {
+      const audio = it.kind === "speak" && ans.blob ? await blobToDataUrl(ans.blob) : null;
+      await api({ action: "submit", row, audio, mime: ans.mime || "" });
+      ans.savedSig = sig;
+    }
     if (state.idx < q.items.length - 1) { state.idx++; screenItem(); } else screenDone();
   } catch (e) { console.error(e); toast("Couldn't save — check the internet and tap again."); screenItemNavReset(it); }
   finally { saving = false; }
 }
-function screenItemNavReset() { const btn = $nav.querySelector(".primary"); if (btn) { btn.disabled = false; btn.textContent = "Try again ➡"; } }
+function screenItemNavReset() { $nav.querySelectorAll("button").forEach(b => b.disabled = false); const btn = $nav.querySelector(".primary"); if (btn) btn.textContent = "Try again ➡"; }
 
 function screenDone() {
   stopAudio(); const q = state.quiz; state.done[q.id] = true;
@@ -539,7 +588,9 @@ function screenDone() {
 /* =====================================================================
    TEACHER VIEW  (#teacher)
    ===================================================================== */
-const T = { pin: sessionStorage.getItem("elpt_pin") || "", rows: [], f: { quiz: "", student: "", todo: false } };
+const T = { pin: sessionStorage.getItem("elpt_pin") || "", rows: [], f: { cls: "", quiz: "", student: "", todo: false } };
+// Teacher view: starting one recording pauses any other that is playing.
+document.addEventListener("play", e => document.querySelectorAll("audio").forEach(a => a !== e.target && a.pause()), true);
 async function screenTeacher() {
   stopAudio(); setNav();
   $app.innerHTML = ""; const wrap = h("div", { class: "t-wrap" }); $app.append(wrap);
@@ -561,15 +612,16 @@ async function screenTeacher() {
 function renderTeacherTable(wrap) {
   const old = wrap.querySelector(".t-body"); if (old) old.remove();
   const box = h("div", { class: "t-body" }); wrap.append(box);
-  const quizzes = [...new Set(T.rows.map(r => r.quizId))], students = [...new Set(T.rows.map(r => r.student))].sort();
+  const classes = [...new Set(T.rows.map(r => r.cls))].sort(), quizzes = [...new Set(T.rows.map(r => r.quizId))],
+    students = [...new Set(T.rows.filter(r => !T.f.cls || r.cls === T.f.cls).map(r => r.student))].sort();
   const need = T.rows.filter(r => r.kind === "speak" && r.teacherScore === "").length;
   const mk = (key, opts, label) => h("select", { onchange: e => { T.f[key] = e.target.value; renderTeacherTable(wrap); } },
     h("option", { value: "" }, label), opts.map(o => h("option", { value: o, selected: T.f[key] === o || null }, o)));
-  box.append(h("div", { class: "t-filters" }, mk("quiz", quizzes, "All quizzes"), mk("student", students, "All students"),
+  box.append(h("div", { class: "t-filters" }, classes.length > 1 ? mk("cls", classes, "All classes") : null, mk("quiz", quizzes, "All quizzes"), mk("student", students, "All students"),
     h("label", {}, h("input", { type: "checkbox", checked: T.f.todo || null, onchange: e => { T.f.todo = e.target.checked; renderTeacherTable(wrap); } }), "Needs scoring (", h("span", { class: "needcount" }, need), ")"),
     h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: exportCsv }, "⬇ Download CSV"),
     MODE === "local" ? h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: async () => { if (confirm("Delete all demo responses in this browser?")) { await api({ action: "clear" }); screenTeacher(); } } }, "🗑 Clear demo data") : null));
-  const rows = T.rows.filter(r => (!T.f.quiz || r.quizId === T.f.quiz) && (!T.f.student || r.student === T.f.student) && (!T.f.todo || (r.kind === "speak" && r.teacherScore === "")))
+  const rows = T.rows.filter(r => (!T.f.cls || r.cls === T.f.cls) && (!T.f.quiz || r.quizId === T.f.quiz) && (!T.f.student || r.student === T.f.student) && (!T.f.todo || (r.kind === "speak" && r.teacherScore === "")))
     .sort((a, b) => (a.student + a.quizId + String(a.itemNum).padStart(2, "0")).localeCompare(b.student + b.quizId + String(b.itemNum).padStart(2, "0")));
   if (!rows.length) { box.append(h("p", {}, "No responses yet.")); return; }
   const tb = h("tbody");
