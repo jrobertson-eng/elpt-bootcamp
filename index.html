@@ -744,7 +744,7 @@ function screenDone() {
 /* =====================================================================
    TEACHER VIEW  (#teacher)
    ===================================================================== */
-const T = { pin: sessionStorage.getItem("elpt_pin") || "", rows: [], f: { cls: "", quiz: "", student: "", todo: false } };
+const T = { pin: sessionStorage.getItem("elpt_pin") || "", rows: [], view: "scores", f: { cls: "", quiz: "", student: "", todo: false } };
 // Teacher view: starting one recording pauses any other that is playing.
 document.addEventListener("play", e => document.querySelectorAll("audio").forEach(a => a !== e.target && a.pause()), true);
 async function screenTeacher() {
@@ -762,8 +762,53 @@ async function screenTeacher() {
   wrap.append(h("p", {}, "Loading…"));
   try { T.rows = (await api({ action: "list", pin: T.pin })).rows || []; }
   catch (e) { wrap.lastChild.textContent = "Couldn't load: " + e.message; T.pin = ""; sessionStorage.removeItem("elpt_pin"); return; }
+  try { await loadQuizzes(); } catch (e) { /* scores still work; only "x of 5 answered" needs the practice list */ }
   wrap.lastChild.remove();
   renderTeacherTable(wrap);
+}
+/* One row per student per quiz, scored like Summit: points earned out of points possible, shown on a 0–5 scale and as a percent.
+   If a student took the same quiz twice, each question's latest answer counts. Speaking counts only the recordings scored so far. */
+function quizScores(rows) {
+  const groups = new Map();
+  rows.forEach(r => { const k = r.cls + "|" + r.student + "|" + r.quizId; if (!groups.has(k)) groups.set(k, new Map());
+    const g = groups.get(k), prev = g.get(r.itemId); if (!prev || String(r.timestamp) > String(prev.timestamp)) g.set(r.itemId, r); });
+  return [...groups.values()].map(g => {
+    const items = [...g.values()], r0 = items[0], q = QUIZZES.find(x => x.id === r0.quizId);
+    let earned = 0, possible = 0, toScore = 0, last = "";
+    items.forEach(r => {
+      if (String(r.timestamp) > last) last = String(r.timestamp);
+      if (r.kind === "speak") { if (r.teacherScore === "" || r.teacherScore == null) { toScore++; return; } earned += +r.teacherScore; possible += +r.maxScore; }
+      else { earned += +r.autoScore || 0; possible += +r.maxScore || 1; }
+    });
+    // questions the student skipped or never reached count as 0 points, like Summit
+    if (q) q.items.forEach(it => { if (it.num && !g.has(it.id)) possible += it.kind === "speak" ? it.max : 1; });
+    return { cls: r0.cls, student: r0.student, quizId: r0.quizId, domain: r0.domain, taskType: r0.taskType, quiz: r0.quiz,
+      answered: items.length, total: q ? q.count : items.length, earned, possible, toScore, last,
+      score5: possible ? Math.round(earned / possible * 50) / 10 : null, pct: possible ? Math.round(earned / possible * 100) : null };
+  });
+}
+function renderScores(box, rows) {
+  // same order as the students' tabs: Reading, Writing, Speaking, Listening, then Summit's task order
+  const order = s => DOMAINS.findIndex(d => d.name === s.domain) * 1000 + (QUIZZES.findIndex(q => q.id === s.quizId) + 1 || 999);
+  const list = quizScores(rows).sort((a, b) => order(a) - order(b) || a.student.localeCompare(b.student));
+  T.scoreList = list;
+  if (!list.length) { box.append(h("p", {}, "No responses yet.")); return; }
+  const tb = h("tbody");
+  list.forEach(s => {
+    const notes = [];
+    if (s.answered < s.total) notes.push(`${s.total - s.answered} not answered (counts as 0)`);
+    if (s.toScore) notes.push(`${s.toScore} recording${s.toScore > 1 ? "s" : ""} to score`);
+    tb.append(h("tr", {},
+      h("td", {}, h("b", {}, s.student), h("div", { class: "rubric show" }, s.cls)),
+      h("td", {}, `${s.domain}: ${s.taskType}`, h("div", { class: "rubric show" }, `Quiz ${s.quiz}`)),
+      h("td", {}, s.possible ? `${+s.earned.toFixed(2)} / ${s.possible}` : "–", notes.length ? h("div", { class: "rubric show" }, notes.join(" · ")) : null),
+      h("td", {}, s.score5 == null ? "–" : h("b", { style: "font-size:20px" }, s.score5.toFixed(1)), s.score5 == null ? null : " / 5"),
+      h("td", {}, s.pct == null ? "–" : s.pct + "%"),
+      h("td", {}, new Date(s.last).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }))));
+  });
+  box.append(h("table", {}, h("thead", {}, h("tr", {}, ["Student", "Quiz", "Points", "Score (0–5)", "Percent", "Last answer"].map(x => h("th", {}, x)))), tb));
+  box.append(h("p", { class: "rubric show", style: "font-size:15px;max-width:none" },
+    "Score (0–5) = points earned ÷ points possible × 5. Reading, Writing and Listening questions are 1 point each. Speaking uses the rubric scores; recordings not scored yet aren't counted. Questions not answered count as 0. If a quiz was taken twice, the latest answer to each question counts."));
 }
 function renderTeacherTable(wrap) {
   const old = wrap.querySelector(".t-body"); if (old) old.remove();
@@ -774,13 +819,21 @@ function renderTeacherTable(wrap) {
   const needCount = () => T.rows.filter(r => inView(r) && r.kind === "speak" && r.teacherScore === "").length;
   const need = needCount();
   // a new class has different students, so the student filter starts over
-  const mk = (key, opts, label) => h("select", { onchange: e => { T.f[key] = e.target.value; if (key === "cls") T.f.student = ""; renderTeacherTable(wrap); } },
-    h("option", { value: "" }, label), opts.map(o => h("option", { value: o, selected: T.f[key] === o || null }, o)));
-  box.append(h("div", { class: "t-filters" }, classes.length > 1 ? mk("cls", classes, "All classes") : null, mk("quiz", quizzes, "All quizzes"), mk("student", students, "All students"),
-    h("label", {}, h("input", { type: "checkbox", checked: T.f.todo || null, onchange: e => { T.f.todo = e.target.checked; renderTeacherTable(wrap); } }), "Needs scoring (", h("span", { class: "needcount" }, need), ")"),
+  const quizName = id => { const q = QUIZZES.find(x => x.id === id); return q ? `${q.domain}: ${q.short || q.type} – Quiz ${q.quiz}` : id; };
+  const mk = (key, opts, label, name = o => o) => h("select", { onchange: e => { T.f[key] = e.target.value; if (key === "cls") T.f.student = ""; renderTeacherTable(wrap); } },
+    h("option", { value: "" }, label), opts.map(o => h("option", { value: o, selected: T.f[key] === o || null }, name(o))));
+  const viewBtn = (v, label) => h("button", { class: "btn" + (T.view === v ? " blue" : ""), style: "font-size:17px;padding:8px 14px",
+    onclick: () => { T.view = v; renderTeacherTable(wrap); } }, label);
+  box.append(h("div", { class: "t-filters" }, viewBtn("scores", "📊 Quiz scores"), viewBtn("answers", "📝 Answers"),
+    classes.length > 1 ? mk("cls", classes, "All classes") : null,
+    mk("quiz", [...quizzes].sort((a, b) => quizName(a).localeCompare(quizName(b))), "All quizzes", quizName),
+    mk("student", students, "All students"),
+    T.view === "answers" ? h("label", {}, h("input", { type: "checkbox", checked: T.f.todo || null, onchange: e => { T.f.todo = e.target.checked; renderTeacherTable(wrap); } }), "Needs scoring (", h("span", { class: "needcount" }, need), ")")
+      : h("span", { class: "tag", style: "font-size:15px" }, `${need} recording${need === 1 ? "" : "s"} to score`),
     h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: screenTeacher }, "🔄 Refresh"),
-    h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: exportCsv }, "⬇ Download CSV"),
+    h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: () => T.view === "scores" ? exportScoresCsv() : exportCsv() }, "⬇ Download CSV"),
     MODE === "local" ? h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: async () => { if (confirm("Delete all demo responses in this browser?")) { await api({ action: "clear" }); screenTeacher(); } } }, "🗑 Clear demo data") : null));
+  if (T.view === "scores") return renderScores(box, T.rows.filter(r => inView(r) && (!T.f.student || r.student === T.f.student)));
   const rows = T.rows.filter(r => (!T.f.cls || r.cls === T.f.cls) && (!T.f.quiz || r.quizId === T.f.quiz) && (!T.f.student || r.student === T.f.student) && (!T.f.todo || (r.kind === "speak" && r.teacherScore === "")))
     .sort((a, b) => (a.student + a.quizId + String(a.itemNum).padStart(2, "0")).localeCompare(b.student + b.quizId + String(b.itemNum).padStart(2, "0")));
   if (!rows.length) { box.append(h("p", {}, "No responses yet.")); return; }
@@ -819,6 +872,14 @@ function renderTeacherTable(wrap) {
       resp, score, h("td", {}, new Date(r.timestamp).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }))));
   });
   box.append(h("table", {}, h("thead", {}, h("tr", {}, ["Student", "Quiz / item", "Response", "Score", "When"].map(x => h("th", {}, x)))), tb));
+}
+function exportScoresCsv() {
+  const cols = ["cls", "student", "domain", "taskType", "quiz", "answered", "total", "earned", "possible", "score5", "pct", "toScore", "last"];
+  const head = ["Class", "Student", "Domain", "Task type", "Quiz", "Answered", "Questions", "Points earned", "Points possible", "Score (0-5)", "Percent", "Recordings to score", "Last answer"];
+  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [head.join(","), ...(T.scoreList || []).map(s => cols.map(c => esc(s[c])).join(","))].join("\n");
+  const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: `elpt_bootcamp_quiz_scores_${new Date().toISOString().slice(0, 10)}.csv` });
+  document.body.append(a); a.click(); a.remove();
 }
 function exportCsv() {
   const cols = ["timestamp", "cls", "student", "domain", "taskType", "quiz", "itemNum", "itemId", "response", "correctAnswer", "autoScore", "teacherScore", "maxScore", "tries", "seconds"];
