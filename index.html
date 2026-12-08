@@ -72,7 +72,7 @@ select,input[type=text],input[type=password]{font:inherit;font-size:22px;padding
 /* Summit question text */
 .rich{font-size:25px;line-height:1.5}
 .rich p{margin:6px 0}
-.rich br+br,.rich div>br{display:none}   /* Summit's blank lines between paragraphs (line breaks inside a paragraph stay) */
+.rich div>br{display:none}   /* Summit's blank lines between paragraphs (line breaks inside a paragraph stay, so stories keep their paragraphs) */
 .rich img{max-width:100%;max-height:30vh;object-fit:contain;border-radius:12px;vertical-align:middle}
 /* a paragraph that is only a 🔊 button sits next to the other 🔊 buttons instead of taking a whole line */
 .rich p:has(> button.say:only-child){display:inline-block;margin:2px 8px 2px 0}
@@ -202,7 +202,7 @@ td.resp{width:290px}
 const CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbzunr2zmQ74TTgZQzBrSXeW4ddERv1nDPG4nlxTpi2A7u6rVQjHywogw0uLRfuDmkeSMg/exec",
   QUIZ_FILE: "quizzes.json",    // made by Item Bank/build_quizzes.py from Summit K12 (Quiz 2 + Quiz 3, official keys)
-  VERSION: "2026-12-07",        // change when quizzes.json changes, so tablets don't keep an old copy
+  VERSION: "2026-12-08",       // change when quizzes.json changes, so tablets don't keep an old copy
   MAX_TRIES: 2,                 // speaking: how many recordings a student may make per question
   MAX_SECONDS: 60,              // speaking: auto-stop after this many seconds
   DEMO_ROSTER: { "Demo Class": ["Ana","Ben","Carlos","Dani","Eli","Fatima","Gabe","Hana"] }
@@ -276,7 +276,7 @@ async function apiFetch(body, attempts) {
   }
 }
 
-const LS = "elpt_bootcamp_v1", CODE_KEY = "elpt_class_code";
+const LS = "elpt_bootcamp_v1", CODE_KEY = "elpt_class_code", CLASS_KEY = "elpt_class";
 function lsGet() { try { return JSON.parse(localStorage.getItem(LS)) || { rows: [], audio: {} }; } catch (e) { return { rows: [], audio: {} }; } }
 function lsSet(d) { try { localStorage.setItem(LS, JSON.stringify(d)); return true; } catch (e) { toast("This browser is out of space for recordings."); return false; } }
 function localApi(req) {
@@ -420,11 +420,17 @@ async function screenWho() {
     catch (e) { if (/class code/i.test(e.message)) { localStorage.removeItem(CODE_KEY); return screenCode("That code didn't work. Try again."); }
       $app.append(h("p", { class: "sub" }, "⚠️ Can't reach the server. Check the internet and reload.")); return; }
   }
-  const classes = Object.keys(ROSTER);
-  if (!state.cls) state.cls = classes[0] || "";
-  if (classes.length > 1) {
-    const sel = h("select", { onchange: e => { state.cls = e.target.value; screenWho(); } }, classes.map(c => h("option", { value: c, selected: c === state.cls || null }, c)));
-    $app.append(h("p", { class: "sub" }, "Class: ", sel));
+  const classes = Object.keys(ROSTER).sort();
+  // Each device remembers its class, so students only see their own classmates' names.
+  if (!classes.includes(state.cls)) state.cls = classes.length === 1 ? classes[0] : (classes.includes(localStorage.getItem(CLASS_KEY)) ? localStorage.getItem(CLASS_KEY) : "");
+  if (classes.length > 1 && (!state.cls || state.pickClass)) {
+    const sel = h("select", { onchange: e => { state.cls = e.target.value; state.pickClass = false; localStorage.setItem(CLASS_KEY, state.cls); screenWho(); } },
+      h("option", { value: "" }, "Choose a class…"), classes.map(c => h("option", { value: c, selected: c === state.cls || null }, c)));
+    $app.append(h("p", { class: "sub" }, "Teacher: pick this device's class. ", sel));
+    if (!state.cls) return;
+  } else if (classes.length > 1) {
+    $app.append(h("p", { class: "sub" }, `${state.cls} · Tap your name. `,
+      h("a", { href: "#", class: "linkish", onclick: e => { e.preventDefault(); state.pickClass = true; screenWho(); } }, "Change class")));
   } else $app.append(h("p", { class: "sub" }, "Tap your name."));
   const names = ROSTER[state.cls] || [];
   const grid = h("div", { class: "grid" }, names.map(n => h("button", { class: "tile", onclick: () => { state.student = n; screenQuizzes(); } }, h("span", { class: "em" }, "🙂"), n)));
