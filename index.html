@@ -365,6 +365,11 @@ function attachVideo(div) {
    STATE + RENDER HELPERS
    ===================================================================== */
 const state = { cls: "", student: "", domain: "Reading", quiz: null, idx: 0, answers: {}, done: {} };
+// Links for Google Classroom: ?quiz=R-LiteraryText-Q2 sends each student straight into that quiz after they tap their name;
+// ?tab=writing opens the practice list on that tab. "More practice" still shows the whole list.
+const LINK = new URLSearchParams(location.search), LINK_QUIZ = (LINK.get("quiz") || "").trim().toLowerCase();
+let linkUsedBy = null;   // on a shared device, every student who taps their name gets the linked quiz once
+{ const t = DOMAINS.find(d => d.name.toLowerCase() === (LINK.get("tab") || "").trim().toLowerCase()); if (t) state.domain = t.name; }
 const $app = document.getElementById("app"), $nav = document.getElementById("nav");
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -477,6 +482,11 @@ async function screenQuizzes() {
   $app.append(h("div", { class: "title" }, "Pick a practice"));
   try { await loadQuizzes(); }
   catch (e) { console.error(e); $app.append(h("p", { class: "sub" }, "⚠️ The practices didn't load. Check the internet and reload.")); return; }
+  if (LINK_QUIZ && linkUsedBy !== state.student) {
+    linkUsedBy = state.student;
+    const q = QUIZZES.find(x => x.id.toLowerCase() === LINK_QUIZ);
+    if (q) { state.domain = q.domain; return startQuiz(q); }
+  }
   $app.append(h("div", { class: "tabs" }, DOMAINS.map(d => h("button", { class: `tab ${d.cls} ${state.domain === d.name ? "on" : ""}`,
     onclick: () => { state.domain = d.name; screenQuizzes(); } }, `${d.emoji} ${d.name}`))));
   // one row per task type, with a button for Quiz 2 and Quiz 3
