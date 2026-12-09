@@ -455,13 +455,25 @@ async function screenWho() {
       h("a", { href: "#", class: "linkish", onclick: e => { e.preventDefault(); state.pickClass = true; screenWho(); } }, "Change class")));
   } else $app.append(h("p", { class: "sub" }, "Tap your name."));
   const names = ROSTER[state.cls] || [];
-  const grid = h("div", { class: "grid" }, names.map(n => h("button", { class: "tile", onclick: () => { state.student = n; screenQuizzes(); } }, h("span", { class: "em" }, "🙂"), n)));
+  const grid = h("div", { class: "grid" }, names.map(n => h("button", { class: "tile", onclick: () => confirmName(n) }, h("span", { class: "em" }, "🙂"), n)));
   if (!names.length) {
     const inp = h("input", { type: "text", placeholder: "Type your name" });
     grid.append(h("div", { class: "tile" }, inp, h("button", { class: "btn primary", style: "margin-top:12px", onclick: () => { if (inp.value.trim()) { state.student = inp.value.trim(); screenQuizzes(); } } }, "Go")));
   }
   $app.append(grid);
   $app.append(badge());
+}
+
+// A wrong tap is easy at age 6: show the name big and ask before starting.
+function confirmName(n) {
+  const close = () => o.remove();
+  const o = h("div", { class: "overlay", onclick: e => e.target === o && close() },
+    h("div", { class: "card" }, h("div", { class: "em", style: "font-size:56px" }, "🙂"),
+      h("div", { class: "title", style: "font-size:44px;margin:4px 0" }, n),
+      h("p", { class: "big" }, "Is this you?"),
+      h("button", { class: "btn primary", onclick: () => { close(); state.student = n; screenQuizzes(); } }, "✅ Yes"),
+      h("button", { class: "btn", onclick: close }, "❌ No")));
+  document.body.append(o);
 }
 
 function screenCode(msg) {
@@ -519,7 +531,7 @@ function screenItem() {
   $app.innerHTML = "";
   $app.append(h("div", { class: "bar" },
     h("button", { class: "iconbtn", title: "Stop", onclick: () => !saving && askStop() }, "🏠"),
-    h("h1", {}, `${q.emoji} ${q.short || q.type} · Quiz ${q.quiz}`), h("span", { class: "pill" }, it.num ? `${it.num} / ${q.count}` : "👀 Look and listen")));
+    h("h1", {}, `${q.emoji} ${q.short || q.type} · Quiz ${q.quiz}`), h("span", { class: "pill" }, "🙂 " + state.student), h("span", { class: "pill" }, it.num ? `${it.num} / ${q.count}` : "👀 Look and listen")));
   $app.append(h("div", { class: "progress" }, q.items.filter(x => x.num).map(x => h("span", { class: "dot " + (x === it ? "on" : state.answers[x.id] && state.answers[x.id].savedSig ? "done" : "") }))));
   const body = h("div", { class: "card" }); $app.append(body);
   const ans = state.answers[it.id] || (state.answers[it.id] = { tries: 0 });
