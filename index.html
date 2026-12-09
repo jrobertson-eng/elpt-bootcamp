@@ -127,11 +127,13 @@ select,input[type=text],input[type=password]{font:inherit;font-size:22px;padding
 .chip.ghost{position:fixed;pointer-events:none;z-index:50;opacity:.92;transform:scale(1.06)}
 .slot .chip,.zone .chip{box-shadow:none;border-width:0;padding:2px 6px;background:transparent}
 .slot .chip img{max-height:110px}
+.board~.bank .chip img{max-height:72px;max-width:110px}
 .board{position:relative;margin:10px auto 0;width:fit-content;max-width:100%}
 .board>img{display:block;max-width:100%;max-height:52vh;border-radius:12px}
 .zone{position:absolute;border:4px dashed rgba(47,111,222,.55);border-radius:12px;background:rgba(255,255,255,.35);display:grid;place-items:center;cursor:pointer;overflow:hidden}
 .zone.filled{border-style:solid;border-color:var(--purple);background:#fff}
-.zone .chip{font-size:18px;padding:0 4px;width:100%;height:100%;justify-content:center}
+.zone .chip{font-size:clamp(12px,1.4vw,18px);line-height:1.1;text-align:center;padding:0 4px;width:100%;height:100%;justify-content:center}
+@media (min-width:900px) and (max-height:820px){ .board>img{max-height:42vh} }   /* Chromebook: keep the drag bank on screen */
 .zone .chip img{max-width:100%;max-height:100%}
 .hint{color:var(--muted);font-size:20px;text-align:center;margin:8px 0 0}
 
@@ -202,7 +204,7 @@ td.resp{width:290px}
 const CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbzunr2zmQ74TTgZQzBrSXeW4ddERv1nDPG4nlxTpi2A7u6rVQjHywogw0uLRfuDmkeSMg/exec",
   QUIZ_FILE: "quizzes.json",    // made by Item Bank/build_quizzes.py from Summit K12 (Quiz 2 + Quiz 3, official keys)
-  VERSION: "2026-12-08",       // change when quizzes.json changes, so tablets don't keep an old copy
+  VERSION: "2026-12-09",       // change when quizzes.json changes, so tablets don't keep an old copy
   MAX_TRIES: 2,                 // speaking: how many recordings a student may make per question
   MAX_SECONDS: 60,              // speaking: auto-stop after this many seconds
   DEMO_ROSTER: { "Demo Class": ["Ana","Ben","Carlos","Dani","Eli","Fatima","Gabe","Hana"] }
@@ -261,9 +263,9 @@ function api(req) {
 }
 // One POST with a time limit (school Wi-Fi can hang). Submits get one automatic retry:
 // re-sending is safe because rows are matched by id.
-async function apiFetch(body, attempts) {
+async function apiFetch(body, attempts) {   // 25 s per try: even a 60 s recording is only ~240 KB
   for (let a = 1; ; a++) {
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
     try {
       const r = await fetch(CONFIG.API_URL, { method: "POST", body, signal: ctl.signal }).then(r => r.json());
       if (r.error) { const e = new Error(r.error); e.fromServer = true; throw e; }
@@ -340,18 +342,23 @@ function playBlob(blob) { stopAudio(); player.onended = player.onerror = null; p
 const blobToDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
 
 // Observe and Report videos are HLS (.m3u8): Safari plays them itself, other browsers need hls.js.
-let hlsLoading = null;
+// (Current Chrome on Chromebooks also plays HLS itself, so hls.js is only a fallback for older browsers.)
+let hlsLoading = null, activeHls = null;
 const loadHls = () => hlsLoading || (hlsLoading = new Promise((ok, bad) => {
   const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js";
-  s.onload = () => ok(window.Hls); s.onerror = bad; document.head.append(s);
+  s.onload = () => ok(window.Hls); s.onerror = e => { hlsLoading = null; s.remove(); bad(e); };   // a Wi-Fi blip can be retried later
+  document.head.append(s);
 }));
+function stopVideo() { if (activeHls) { activeHls.destroy(); activeHls = null; } }   // stop downloading video once the page is left
 function attachVideo(div) {
   const v = h("video", { controls: true, playsinline: true, preload: "metadata" }); div.replaceWith(v);
   const src = div.dataset.src;
   v.addEventListener("play", () => stopAudio());
   if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = src; return; }
-  loadHls().then(Hls => { if (Hls && Hls.isSupported()) { const x = new Hls(); x.loadSource(src); x.attachMedia(v); } else v.src = src; })
-    .catch(() => v.replaceWith(h("p", {}, "⚠️ The video can't load. Ask your teacher.")));
+  loadHls().then(Hls => {
+    if (!v.isConnected) return;   // student already moved on
+    if (Hls && Hls.isSupported()) { stopVideo(); activeHls = new Hls(); activeHls.loadSource(src); activeHls.attachMedia(v); } else v.src = src;
+  }).catch(() => v.isConnected && v.replaceWith(h("p", {}, "⚠️ The video can't load. Ask your teacher.")));
 }
 
 /* =====================================================================
@@ -385,8 +392,10 @@ const passageBox = html => h("div", { class: "passage" }, rich(html));
 function draggable(el, onDrop, onTap) {
   el.addEventListener("pointerdown", e => {
     if (e.button > 0) return; e.preventDefault();
-    const sx = e.clientX, sy = e.clientY; let ghost = null, over = null;
+    // Follow only the finger that started the drag: a palm or second hand on an iPad mustn't drop or cancel it.
+    const pid = e.pointerId, sx = e.clientX, sy = e.clientY; let ghost = null, over = null;
     const move = ev => {
+      if (ev.pointerId !== pid) return;
       if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) {
         ghost = el.cloneNode(true); ghost.classList.add("ghost"); ghost.style.width = el.offsetWidth + "px"; document.body.append(ghost); el.style.opacity = .3;
       }
@@ -396,6 +405,7 @@ function draggable(el, onDrop, onTap) {
       if (over && over !== s) over.classList.remove("over"); over = s; if (s) s.classList.add("over");
     };
     const up = ev => {
+      if (ev.type !== "blur" && ev.pointerId !== pid) return;
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); window.removeEventListener("blur", up);
       const drop = ev.type === "pointerup";   // a cancelled drag (finger slid off, app switch) drops nothing
       if (ghost) { ghost.remove(); el.style.opacity = ""; if (over) { over.classList.remove("over"); if (drop) onDrop(+over.dataset.drop); } }
@@ -456,7 +466,7 @@ function screenCode(msg) {
 }
 
 async function screenQuizzes() {
-  stopRecording(); stopAudio(); setNav();
+  stopRecording(); stopAudio(); stopVideo(); setNav();
   $app.innerHTML = "";
   $app.append(h("div", { class: "bar" }, h("button", { class: "iconbtn", title: "Back", onclick: screenWho }, "⬅️"), h("h1", {}, ""), h("span", { class: "pill" }, "🙂 " + state.student)));
   $app.append(h("div", { class: "title" }, "Pick a practice"));
@@ -489,7 +499,7 @@ function startQuiz(q) { state.quiz = q; state.idx = 0; state.answers = {}; scree
 
 const RENDER = {};
 function screenItem() {
-  stopRecording(); stopAudio();
+  stopRecording(); stopAudio(); stopVideo();
   const q = state.quiz, it = q.items[state.idx], prev = q.items[state.idx - 1];
   $app.innerHTML = "";
   $app.append(h("div", { class: "bar" },
@@ -529,7 +539,7 @@ RENDER.speak = (body, it, ans, ready) => {
   const left = it.passage ? h("div", {}, passageBox(it.passage)) : null;
   body.append(h("div", { class: "row" }, left || h("div", {}, rich(it.html)), left ? h("div", { class: "qside" }, rich(it.html), recBox) : recBox));
 
-  let rec = null, chunks = [], t0 = 0, tick = null;
+  let rec = null, chunks = [], t0 = 0, tick = null, starting = false;
   const paint = () => {
     actions.innerHTML = "";
     tries.textContent = ans.tries ? `Recording ${ans.tries} of ${CONFIG.MAX_TRIES}` : "";
@@ -544,10 +554,15 @@ RENDER.speak = (body, it, ans, ready) => {
     ready(!!ans.blob);
   };
   async function startRec() {
+    // A second tap while the microphone is still starting would open a second mic stream that never gets closed.
+    if (starting || rec) return;
+    starting = true; mic.disabled = true; actions.querySelectorAll("button").forEach(b => b.disabled = true);
     stopAudio();
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (e) { status.textContent = "⚠️ The microphone is blocked. Ask your teacher."; console.error(e); return; }
+    catch (e) { starting = false; paint(); status.textContent = "⚠️ The microphone is blocked. Ask your teacher."; console.error(e); return; }
+    starting = false;
+    if (!mic.isConnected) { stream.getTracks().forEach(t => t.stop()); return; }   // student left the question while the mic was starting
     // MP4/AAC first when the browser can record it: it plays everywhere, including Safari on iPad/Mac.
     const type = ["audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
     // 32 kbps is plenty for a voice and keeps uploads small on busy school Wi-Fi
@@ -581,15 +596,27 @@ RENDER.mc = (body, it, ans, ready) => {
   paint();
 };
 
+/* Places boxes over a picture using the picture's own pixel coordinates, and keeps them there as it resizes.
+   Measured from the image itself, so it stays right even if the frame around the picture is wider (iPad Safari). */
+function overlay(img, boxes) {
+  const fit = () => {
+    const s = img.clientWidth / img.naturalWidth; if (!s) return;
+    boxes.forEach(b => Object.assign(b.el.style, { left: img.offsetLeft + b.x * s + "px", top: img.offsetTop + b.y * s + "px", width: b.w * s + "px", height: b.h * s + "px" }));
+  };
+  fit(); if (window.ResizeObserver) new ResizeObserver(fit).observe(img); else window.addEventListener("resize", fit);
+}
+
 /* ---- choose on a picture ---- */
 RENDER.hotspot = (body, it, ans, ready) => {
   const img = h("img", { src: it.img, alt: "", draggable: "false" }), wrap = h("div", { class: "hs" }, img);
   layout(body, it, wrap);
   const paint = () => { wrap.querySelectorAll(".area").forEach((a, i) => a.classList.toggle("sel", ans.choice === i)); ready(ans.choice != null); };
   const place = () => {
-    const W = img.naturalWidth, H = img.naturalHeight; if (!W) return;
-    it.areas.forEach(([x1, y1, x2, y2], i) => wrap.append(h("div", { class: "area", style: `left:${x1 / W * 100}%;top:${y1 / H * 100}%;width:${(x2 - x1) / W * 100}%;height:${(y2 - y1) / H * 100}%`,
-      onclick: () => { ans.choice = i; paint(); } })));
+    if (!img.naturalWidth) return;
+    overlay(img, it.areas.map(([x1, y1, x2, y2], i) => {
+      const el = h("div", { class: "area", onclick: () => { ans.choice = i; paint(); } }); wrap.append(el);
+      return { el, x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    }));
     paint();
   };
   img.complete && img.naturalWidth ? place() : img.addEventListener("load", place);
@@ -644,8 +671,11 @@ RENDER.dragimg = (body, it, ans, ready) => {
   if (!ans.zones) ans.zones = Array(it.zones.length).fill(null);
   let selected = null;
   const bg = h("img", { src: it.bg, alt: "", draggable: "false" }), board = h("div", { class: "board" }, bg);
-  const bank = h("div", { class: "bank" });
-  layout(body, it, board, bank, h("p", { class: "hint" }, "Drag onto the picture — or tap, then tap a box."));
+  const bank = h("div", { class: "bank" }), hint = h("p", { class: "hint" }, "Drag onto the picture — or tap, then tap a box.");
+  // Long directions with no story (Read For Details): directions on the left, picture and bank on the right,
+  // so everything fits on a Chromebook screen without scrolling. (Stacks on narrow screens.)
+  if (!it.passage && plain(it.html).length > 100) body.append(h("div", { class: "row" }, h("div", {}, rich(it.html)), h("div", { class: "qside" }, board, bank, hint)));
+  else layout(body, it, board, bank, hint);
   const zoneEls = it.zones.map((z, i) => h("div", { class: "zone", "data-drop": i,
     onclick: () => { if (selected != null) place(selected, i); else if (ans.zones[i] != null) { ans.zones[i] = null; paint(); } } }));
   const place = (d, i) => { const p = ans.zones.indexOf(d); if (p > -1) ans.zones[p] = null; ans.zones[i] = d; selected = null; paint(); };
@@ -654,8 +684,9 @@ RENDER.dragimg = (body, it, ans, ready) => {
     : Promise.resolve([Math.max(110, d.text.length * 15 + 24), 44])));
   const bgReady = new Promise(ok => bg.complete && bg.naturalWidth ? ok() : bg.addEventListener("load", ok));
   Promise.all([sizes, bgReady]).then(([sz]) => {
-    const W = bg.naturalWidth, H = bg.naturalHeight, zw = Math.max(...sz.map(s => s[0])), zh = Math.max(...sz.map(s => s[1]));
-    it.zones.forEach(([x, y], i) => { Object.assign(zoneEls[i].style, { left: x / W * 100 + "%", top: y / H * 100 + "%", width: zw / W * 100 + "%", height: zh / H * 100 + "%" }); board.append(zoneEls[i]); });
+    const zw = Math.max(...sz.map(s => s[0])), zh = Math.max(...sz.map(s => s[1]));
+    zoneEls.forEach(el => board.append(el));
+    overlay(bg, it.zones.map(([x, y], i) => ({ el: zoneEls[i], x, y, w: zw, h: zh })));
   });
   function paint() {
     zoneEls.forEach((el, i) => { el.innerHTML = ""; const d = ans.zones[i]; el.classList.toggle("filled", d != null);
@@ -667,7 +698,9 @@ RENDER.dragimg = (body, it, ans, ready) => {
       else draggable(c, i => place(k, i), () => { selected = selected === k ? null : k; paint(); });
       bank.append(c);
     });
-    ready(ans.zones.some(z => z != null));
+    // Next lights up once as many things are placed as the question needs (1 for Follow Instructions, 3 for the shelf),
+    // so a student doesn't move on after placing just one.
+    ready(ans.zones.filter(z => z != null).length >= it.answer.filter(a => a != null).length);
   }
   paint();
 };
@@ -697,10 +730,11 @@ function scoreItem(it, ans) {
     case "hottext": return { response: it.words[ans.choice] || "(none)", correct: it.words[it.answer], auto: ans.choice === it.answer ? 1 : 0, max: 1 };
     case "build": return { response: buildText(it, ans.slots), correct: buildText(it, it.answer), auto: ans.slots.every((s, i) => s === it.answer[i]) ? 1 : 0, max: 1 };
     case "dragimg": {
-      // Every box needs something (e.g. "put the bear, train and drum on the shelf"): any order is right.
-      // Some boxes must stay empty (e.g. "put the ball under the table"): each box must match.
-      const full = it.answer.every(a => a != null), z = ans.zones;
-      const ok = full ? [...z].sort().join() === [...it.answer].sort().join() : z.every((d, i) => d === it.answer[i]);
+      // Read For Details ("put the bear, train and drum on the shelf"): which shelf spot doesn't matter (anyOrder, set by build_quizzes.py).
+      // Everything else, e.g. labeling the pig's legs/snout/hair or "put the pencil on the desk": each box must match.
+      const z = ans.zones, num = (a, b) => a - b;
+      const ok = it.anyOrder ? z.filter(d => d != null).sort(num).join() === it.answer.filter(a => a != null).sort(num).join()
+        : z.every((d, i) => d === it.answer[i]);
       return { response: dragText(it, z), correct: dragText(it, it.answer), auto: ok ? 1 : 0, max: 1 };
     }
     default: return { response: "(recording)", correct: "", auto: "", max: it.max };
@@ -710,6 +744,7 @@ function scoreItem(it, ans) {
 let saving = false;
 async function saveAndNext(it) {
   if (saving) return;
+  stopAudio();
   const q = state.quiz, ans = state.answers[it.id];
   const go = () => { if (state.idx < q.items.length - 1) { state.idx++; screenItem(); } else screenDone(); };
   if (it.kind === "info") return go();   // nothing to save on a look-and-listen page
@@ -787,7 +822,8 @@ function quizScores(rows) {
       else { earned += +r.autoScore || 0; possible += +r.maxScore || 1; }
     });
     // questions the student skipped or never reached count as 0 points, like Summit
-    if (q) q.items.forEach(it => { if (it.num && !g.has(it.id)) possible += it.kind === "speak" ? it.max : 1; });
+    // (Speaking waits until every recording made so far is scored, so an ungraded quiz doesn't show 0.)
+    if (q && !toScore) q.items.forEach(it => { if (it.num && !g.has(it.id)) possible += it.kind === "speak" ? it.max : 1; });
     return { cls: r0.cls, student: r0.student, quizId: r0.quizId, domain: r0.domain, taskType: r0.taskType, quiz: r0.quiz,
       answered: items.length, total: q ? q.count : items.length, earned, possible, toScore, last,
       score5: possible ? Math.round(earned / possible * 50) / 10 : null, pct: possible ? Math.round(earned / possible * 100) : null };
@@ -840,7 +876,7 @@ function renderTeacherTable(wrap) {
     h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: () => T.view === "scores" ? exportScoresCsv() : exportCsv() }, "⬇ Download CSV"),
     MODE === "local" ? h("button", { class: "btn", style: "font-size:17px;padding:8px 14px", onclick: async () => { if (confirm("Delete all demo responses in this browser?")) { await api({ action: "clear" }); screenTeacher(); } } }, "🗑 Clear demo data") : null));
   if (T.view === "scores") return renderScores(box, T.rows.filter(r => inView(r) && (!T.f.student || r.student === T.f.student)));
-  const rows = T.rows.filter(r => (!T.f.cls || r.cls === T.f.cls) && (!T.f.quiz || r.quizId === T.f.quiz) && (!T.f.student || r.student === T.f.student) && (!T.f.todo || (r.kind === "speak" && r.teacherScore === "")))
+  const rows = T.shown = T.rows.filter(r => (!T.f.cls || r.cls === T.f.cls) && (!T.f.quiz || r.quizId === T.f.quiz) && (!T.f.student || r.student === T.f.student) && (!T.f.todo || (r.kind === "speak" && r.teacherScore === "")))
     .sort((a, b) => (a.student + a.quizId + String(a.itemNum).padStart(2, "0")).localeCompare(b.student + b.quizId + String(b.itemNum).padStart(2, "0")));
   if (!rows.length) { box.append(h("p", {}, "No responses yet.")); return; }
   const tb = h("tbody");
@@ -872,25 +908,27 @@ function renderTeacherTable(wrap) {
           show(s);   // update just this row so a playing recording isn't interrupted
           try { await api({ action: "score", pin: T.pin, id: r.id, score: s }); } catch (e) { show(prev); toast("Score not saved"); } } }, s));
       score.append(btns, info);
-    } else score.append(h("span", { class: r.autoScore ? "ok" : "no" }, r.autoScore ? "✔ 1" : "✘ 0"), ` / ${r.maxScore}`);
+    } else score.append(h("span", { class: +r.autoScore > 0 ? "ok" : "no" }, +r.autoScore > 0 ? "✔ 1" : "✘ 0"), ` / ${r.maxScore}`);
     tb.append(h("tr", {}, h("td", {}, h("b", {}, r.student), h("div", { class: "rubric show" }, r.cls)),
       h("td", {}, `${r.domain}: ${r.taskType}`, h("div", { class: "rubric show" }, `Quiz ${r.quiz} · #${r.itemNum}`)),
       resp, score, h("td", {}, new Date(r.timestamp).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }))));
   });
   box.append(h("table", {}, h("thead", {}, h("tr", {}, ["Student", "Quiz / item", "Response", "Score", "When"].map(x => h("th", {}, x)))), tb));
 }
+// Quotes a CSV cell; text starting with = + - @ gets a ' so Excel/Sheets won't run it as a formula.
+const csvCell = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t) && isNaN(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
 function exportScoresCsv() {
   const cols = ["cls", "student", "domain", "taskType", "quiz", "answered", "total", "earned", "possible", "score5", "pct", "toScore", "last"];
   const head = ["Class", "Student", "Domain", "Task type", "Quiz", "Answered", "Questions", "Points earned", "Points possible", "Score (0-5)", "Percent", "Recordings to score", "Last answer"];
-  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const esc = csvCell;
   const csv = [head.join(","), ...(T.scoreList || []).map(s => cols.map(c => esc(s[c])).join(","))].join("\n");
   const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: `elpt_bootcamp_quiz_scores_${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.append(a); a.click(); a.remove();
 }
 function exportCsv() {
   const cols = ["timestamp", "cls", "student", "domain", "taskType", "quiz", "itemNum", "itemId", "response", "correctAnswer", "autoScore", "teacherScore", "maxScore", "tries", "seconds"];
-  const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = [cols.join(","), ...T.rows.map(r => cols.map(c => esc(r[c])).join(","))].join("\n");
+  const esc = csvCell;
+  const csv = [cols.join(","), ...(T.shown || T.rows).map(r => cols.map(c => esc(r[c])).join(","))].join("\n");
   const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: `elpt_bootcamp_results_${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.append(a); a.click(); a.remove();
 }
