@@ -422,7 +422,7 @@ const tileContent = t => t.img ? h("img", { src: t.img, alt: "", draggable: "fal
    ===================================================================== */
 let ROSTER = null;
 async function screenWho() {
-  stopAudio(); setNav();
+  stopAudio(); stopVideo(); setNav();
   $app.innerHTML = ""; $app.append(h("div", { class: "title" }, "👋 Hi! Who are you?"));
   if (MODE !== "local" && !localStorage.getItem(CODE_KEY)) return screenCode();
   if (!ROSTER) {
@@ -431,13 +431,20 @@ async function screenWho() {
       $app.append(h("p", { class: "sub" }, "⚠️ Can't reach the server. Check the internet and reload.")); return; }
   }
   const classes = Object.keys(ROSTER).sort();
+  // footer: Teacher view, and Change code (also shown while a class is still being picked, in case the code was the wrong school's)
+  const badge = () => h("div", { class: "modebadge" },
+    MODE === "local" ? "Demo mode: answers are saved in this browser only. " : "",
+    h("a", { href: "#teacher", class: "linkish" }, "Teacher view"),
+    MODE === "local" ? null : [" · ", h("a", { href: "#", class: "linkish", onclick: e => { e.preventDefault();
+      if (!confirm("Change this device's class code?")) return;
+      localStorage.removeItem(CODE_KEY); localStorage.removeItem(CLASS_KEY); ROSTER = null; state.cls = ""; screenCode(); } }, "Change code")]);
   // Each device remembers its class, so students only see their own classmates' names.
   if (!classes.includes(state.cls)) state.cls = classes.length === 1 ? classes[0] : (classes.includes(localStorage.getItem(CLASS_KEY)) ? localStorage.getItem(CLASS_KEY) : "");
   if (classes.length > 1 && (!state.cls || state.pickClass)) {
     const sel = h("select", { onchange: e => { state.cls = e.target.value; state.pickClass = false; localStorage.setItem(CLASS_KEY, state.cls); screenWho(); } },
       h("option", { value: "" }, "Choose a class…"), classes.map(c => h("option", { value: c, selected: c === state.cls || null }, c)));
     $app.append(h("p", { class: "sub" }, "Teacher: pick this device's class. ", sel));
-    if (!state.cls) return;
+    if (!state.cls) return $app.append(badge());
   } else if (classes.length > 1) {
     $app.append(h("p", { class: "sub" }, `${state.cls} · Tap your name. `,
       h("a", { href: "#", class: "linkish", onclick: e => { e.preventDefault(); state.pickClass = true; screenWho(); } }, "Change class")));
@@ -449,9 +456,7 @@ async function screenWho() {
     grid.append(h("div", { class: "tile" }, inp, h("button", { class: "btn primary", style: "margin-top:12px", onclick: () => { if (inp.value.trim()) { state.student = inp.value.trim(); screenQuizzes(); } } }, "Go")));
   }
   $app.append(grid);
-  $app.append(h("div", { class: "modebadge" },
-    MODE === "local" ? "Demo mode: answers are saved in this browser only. " : "",
-    h("a", { href: "#teacher", class: "linkish" }, "Teacher view")));
+  $app.append(badge());
 }
 
 function screenCode(msg) {
@@ -789,7 +794,7 @@ const T = { pin: sessionStorage.getItem("elpt_pin") || "", rows: [], view: "scor
 // Teacher view: starting one recording pauses any other that is playing.
 document.addEventListener("play", e => document.querySelectorAll("audio").forEach(a => a !== e.target && a.pause()), true);
 async function screenTeacher() {
-  stopAudio(); setNav();
+  stopAudio(); stopVideo(); setNav();
   $app.innerHTML = ""; const wrap = h("div", { class: "t-wrap" }); $app.append(wrap);
   if (MODE !== "local" && !T.pin) {
     const inp = h("input", { type: "password", placeholder: "Teacher PIN" });
@@ -801,8 +806,11 @@ async function screenTeacher() {
   wrap.append(h("div", { class: "bar" }, h("div", { class: "title", style: "flex:1;margin:0" }, "📋 Teacher view – responses"),
     h("a", { href: "#", class: "linkish" }, "Student view")));
   wrap.append(h("p", {}, "Loading…"));
-  try { T.rows = (await api({ action: "list", pin: T.pin })).rows || []; }
+  try { const res = await api({ action: "list", pin: T.pin }); T.rows = res.rows || []; T.school = res.school || ""; }
   catch (e) { wrap.lastChild.textContent = "Couldn't load: " + e.message; T.pin = ""; sessionStorage.removeItem("elpt_pin"); return; }
+  if (T.school) wrap.querySelector(".title").textContent = "📋 Teacher view – " + T.school;
+  // An admin PIN sees several schools: name each class with its school so same-named classes stay apart.
+  if (new Set(T.rows.map(r => r.school || "")).size > 1) T.rows.forEach(r => { if (r.school) r.cls = r.school + " · " + r.cls; });
   try { await loadQuizzes(); } catch (e) { /* scores still work; only "x of 5 answered" needs the practice list */ }
   wrap.lastChild.remove();
   renderTeacherTable(wrap);
@@ -838,7 +846,7 @@ function renderScores(box, rows) {
   const tb = h("tbody");
   list.forEach(s => {
     const notes = [];
-    if (s.answered < s.total) notes.push(`${s.total - s.answered} not answered (counts as 0)`);
+    if (s.answered < s.total) notes.push(`${s.total - s.answered} not answered (${s.toScore ? "will count as 0 once recordings are scored" : "counts as 0"})`);
     if (s.toScore) notes.push(`${s.toScore} recording${s.toScore > 1 ? "s" : ""} to score`);
     tb.append(h("tr", {},
       h("td", {}, h("b", {}, s.student), h("div", { class: "rubric show" }, s.cls)),
